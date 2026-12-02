@@ -121,4 +121,51 @@ public actor ProcessRunner {
             onOutputLine: onOutputLine
         )
     }
+
+    /// Runs a tool whose output we don't need, waiting via `terminationHandler` (no pipes, no
+    /// `waitUntilExit`) and giving up after `timeout`. Returns the exit code, or nil on launch failure/timeout.
+    /// Used for lsregister, whose pipe/exit wait could hang the install even after the tool had exited.
+    public nonisolated func runQuietly(command: String, arguments: [String], timeout: TimeInterval) async -> Int32? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: command)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        let watched = WatchedProcess(process)
+
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Int32?, Never>) in
+            let once = ResumeOnce(continuation)
+            process.terminationHandler = { finished in once.resume(finished.terminationStatus) }
+            do {
+                try process.run()
+            } catch {
+                once.resume(nil)
+                return
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                if watched.process.isRunning { watched.process.terminate() }
+                once.resume(nil)
+            }
+        }
+    }
+}
+
+/// Lets the timeout reach the Process from another queue. isRunning/terminate are thread-safe.
+nonisolated private final class WatchedProcess: @unchecked Sendable {
+    let process: Process
+    init(_ process: Process) { self.process = process }
+}
+
+/// Resumes a continuation exactly once, whichever of exit or timeout comes first.
+nonisolated private final class ResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Int32?, Never>?
+    init(_ continuation: CheckedContinuation<Int32?, Never>) { self.continuation = continuation }
+    func resume(_ value: Int32?) {
+        lock.lock()
+        let c = continuation
+        continuation = nil
+        lock.unlock()
+        c?.resume(returning: value)
+    }
 }

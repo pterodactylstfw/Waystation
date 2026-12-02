@@ -114,21 +114,7 @@ public struct LibraryView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.6))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.18), Color.white.opacity(0.04)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
-            )
+            .glassEffect(.regular.interactive(), in: .capsule)
             .frame(maxWidth: 300)
 
             Spacer()
@@ -180,7 +166,7 @@ public struct LibraryView: View {
             } label: {
                 Label("Open Safari", systemImage: "safari")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
             .controlSize(.regular)
             .help("Launches Safari and registers installed extension containers")
 
@@ -200,14 +186,13 @@ public struct LibraryView: View {
                     Label("Re-sign All", systemImage: "signature")
                 }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
             .controlSize(.regular)
             .disabled(viewModel.extensions.isEmpty || viewModel.isResigningAll)
-            .help("Re-sign all installed extensions to reset the 7-day personal certificate")
+            .help("Re-sign all installed extensions with your current signing identity")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
     }
 
     // MARK: - Floating Attention Card (Only when Safari needs attention)
@@ -241,7 +226,7 @@ public struct LibraryView: View {
                     Button(buttonInfo.title) {
                         buttonInfo.action()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .controlSize(.small)
                 }
 
@@ -339,7 +324,7 @@ public struct LibraryView: View {
                 Button(action: onExploreStore) {
                     Label("Explore Web Store", systemImage: "bag")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .controlSize(.regular)
                 .padding(.top, 4)
             }
@@ -360,6 +345,11 @@ public struct LibraryView: View {
                         },
                         onUninstall: {
                             viewModel.requestUninstall(ext)
+                        },
+                        updateVersion: viewModel.availableUpdates[ext.id],
+                        isUpdating: viewModel.updatingExtensionID == ext.id,
+                        onUpdate: {
+                            Task { await viewModel.updateExtension(ext) }
                         }
                     )
                 }
@@ -409,7 +399,7 @@ public struct LibraryView: View {
         case .safariNotRunning: return "Quitting Safari (⌘Q) unchecks 'Allow Unsigned Extensions'. Launch Safari and re-enable it to run extensions."
         case .developMenuMissing: return "Check 'Show features for web developers' in Safari Settings > Advanced."
         case .accessibilityRequired: return "Waystation requires accessibility permission to detect developer menu status."
-        case .unknown: return "Unable to verify current Safari extension configuration."
+        case .unknown: return "Waystation can only read 'Allow unsigned extensions' while Safari's Developer settings are open. Click 'Check in Safari' to open them and turn it on."
         }
     }
 
@@ -422,6 +412,12 @@ public struct LibraryView: View {
         switch status {
         case .disabled:
             return StatusAction(title: "Enable in Safari") {
+                Task {
+                    await viewModel.toggleSafariUnsignedExtensions()
+                }
+            }
+        case .unknown:
+            return StatusAction(title: "Check in Safari") {
                 Task {
                     await viewModel.toggleSafariUnsignedExtensions()
                 }

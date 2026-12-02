@@ -42,26 +42,26 @@ public struct ManifestParser: Sendable {
     /// Parses a manifest.json file from disk, resolves Chrome i18n message tokens, and evaluates Safari compatibility.
     public nonisolated func parseAndValidate(manifestURL: URL) throws -> ManifestValidationResult {
         guard FileManager.default.fileExists(atPath: manifestURL.path) else {
-            throw WaystationError.invalidManifest(reason: "Fișierul manifest.json nu a fost găsit la calea specificată.")
+            throw WaystationError.invalidManifest(reason: "manifest.json was not found at the given path.")
         }
 
         let data: Data
         do {
             data = try Data(contentsOf: manifestURL)
         } catch {
-            throw WaystationError.invalidManifest(reason: "Fișierul manifest.json nu a putut fi citit: \(error.localizedDescription)")
+            throw WaystationError.invalidManifest(reason: "manifest.json could not be read: \(error.localizedDescription)")
         }
 
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw WaystationError.invalidManifest(reason: "Format JSON nevalid în manifest.json.")
+            throw WaystationError.invalidManifest(reason: "manifest.json is not valid JSON.")
         }
 
         guard let rawName = json["name"] as? String, !rawName.trimmingCharacters(in: .whitespaces).isEmpty else {
-            throw WaystationError.invalidManifest(reason: "Câmpul obligatoriu 'name' lipsește sau este gol.")
+            throw WaystationError.invalidManifest(reason: "The required 'name' field is missing or empty.")
         }
 
         guard let version = json["version"] as? String, !version.trimmingCharacters(in: .whitespaces).isEmpty else {
-            throw WaystationError.invalidManifest(reason: "Câmpul obligatoriu 'version' lipsește sau este gol.")
+            throw WaystationError.invalidManifest(reason: "The required 'version' field is missing or empty.")
         }
 
         let defaultLocale = json["default_locale"] as? String
@@ -101,14 +101,35 @@ public struct ManifestParser: Sendable {
         // Check non-fatal warnings
         var warnings: [String] = []
         if manifestVersion < 2 || manifestVersion > 3 {
-            warnings.append("Versiunea de manifest (\(manifestVersion)) poate necesita ajustări pentru Safari.")
+            warnings.append("Manifest version (\(manifestVersion)) may need adjustments for Safari.")
         }
+        warnings += Self.safariKeyWarnings(json)
 
         if !warnings.isEmpty {
             return .warning(metadata: metadata, warnings: warnings)
         }
 
         return .valid(metadata: metadata)
+    }
+
+    /// Manifest keys Safari ignores or lacks. The extension still converts, but the named feature may not work.
+    nonisolated static func safariKeyWarnings(_ json: [String: Any]) -> [String] {
+        var warnings: [String] = []
+        if let background = json["background"] as? [String: Any], background["type"] as? String == "module" {
+            warnings.append("The background script is a JavaScript module (\"type\": \"module\"). Safari does not support this key, so the background script may fail to load.")
+        }
+        let scripts = json["content_scripts"] as? [[String: Any]] ?? []
+        if scripts.contains(where: { ($0["world"] as? String)?.uppercased() == "MAIN" }) {
+            warnings.append("A content script asks to run in the page's own JavaScript (\"world\": \"MAIN\"). Safari does not support this key and runs it isolated, so features that change the page's scripts may not work.")
+        }
+        let permissions = (json["permissions"] as? [String] ?? []) + (json["optional_permissions"] as? [String] ?? [])
+        if json["side_panel"] != nil || permissions.contains("sidePanel") {
+            warnings.append("Uses Chrome's side panel, which Safari does not have.")
+        }
+        if json["oauth2"] != nil {
+            warnings.append("Uses Chrome account sign-in (\"oauth2\"), which Safari does not provide.")
+        }
+        return warnings
     }
 
     /// Resolves Chrome extension i18n message strings formatted as `__MSG_<message_name>__`.

@@ -20,6 +20,7 @@ public enum AppTab: String, CaseIterable, Identifiable {
 
 public extension Notification.Name {
     static let showHelpGuide = Notification.Name("WaystationShowHelpGuide")
+    static let reSignAllRequested = Notification.Name("WaystationReSignAllRequested")
 }
 
 /// Central application state coordinator conforming to AD-1.
@@ -63,9 +64,12 @@ public final class AppState {
         } else {
             let store = StoreViewModel(logDrawerViewModel: logDrawerViewModel)
             self.storeViewModel = store
-            store.onTriggerPipeline = { [weak self] crxURL in
-                await self?.triggerConversionPipeline(for: crxURL)
+            store.onTriggerPipeline = { [weak self] crxURL, extensionID in
+                await self?.triggerConversionPipeline(for: crxURL, chromeExtensionID: extensionID)
             }
+        }
+        self.libraryViewModel.onReinstall = { [weak self] crxURL, extensionID in
+            await self?.triggerConversionPipeline(for: crxURL, chromeExtensionID: extensionID)
         }
     }
 
@@ -94,8 +98,8 @@ public final class AppState {
     }
 
     /// Triggers automated pipeline execution from Store tab download (Story 2.3).
-    public func triggerConversionPipeline(for crxURL: URL) async {
+    public func triggerConversionPipeline(for crxURL: URL, chromeExtensionID: String? = nil) async {
         selectedTab = .dropZone
-        await dropZoneViewModel.handleIngestedFileURL(crxURL)
+        await dropZoneViewModel.handleIngestedFileURL(crxURL, chromeExtensionID: chromeExtensionID)
     }
 }

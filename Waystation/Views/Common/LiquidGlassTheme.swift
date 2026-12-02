@@ -8,33 +8,6 @@ public enum LiquidGlassIntensity: Sendable {
     case standard
     case prominent
     case interactive
-
-    var blurMaterial: Material {
-        switch self {
-        case .subtle: return .thinMaterial
-        case .standard: return .ultraThinMaterial
-        case .prominent: return .regularMaterial
-        case .interactive: return .ultraThinMaterial
-        }
-    }
-
-    var borderOpacity: Double {
-        switch self {
-        case .subtle: return 0.12
-        case .standard: return 0.20
-        case .prominent: return 0.28
-        case .interactive: return 0.22
-        }
-    }
-
-    var shadowRadius: CGFloat {
-        switch self {
-        case .subtle: return 6
-        case .standard: return 12
-        case .prominent: return 18
-        case .interactive: return 10
-        }
-    }
 }
 
 public struct LiquidGlassModifier: ViewModifier {
@@ -49,51 +22,20 @@ public struct LiquidGlassModifier: ViewModifier {
     }
 
     public func body(content: Content) -> some View {
+        // Native macOS 26 Liquid Glass (refraction, specular rim and adaptive shadow come from the system).
         content
-            .background {
-                ZStack {
-                    // 1. Frosted Material Layer
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(intensity.blurMaterial)
+            .glassEffect(glass, in: .rect(cornerRadius: cornerRadius, style: .continuous))
+    }
 
-                    // 2. Optional Ambient Tint Glow
-                    if let tint = tintColor {
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .fill(tint.opacity(0.08))
-                    }
-
-                    // 3. Specular Light Glaze
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.08),
-                            Color.white.opacity(0.02),
-                            Color.clear
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay {
-                // Dual-rim light refraction stroke
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            stops: [
-                                .init(color: Color.white.opacity(intensity.borderOpacity), location: 0.0),
-                                .init(color: (tintColor ?? Color.white).opacity(intensity.borderOpacity * 0.5), location: 0.3),
-                                .init(color: Color.clear, location: 0.7),
-                                .init(color: Color.white.opacity(intensity.borderOpacity * 0.3), location: 1.0)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
-            }
-            .shadow(color: Color.black.opacity(0.12), radius: intensity.shadowRadius, x: 0, y: 3)
+    private var glass: Glass {
+        var g: Glass = .regular
+        if let tintColor {
+            g = g.tint(tintColor.opacity(intensity == .prominent ? 0.22 : 0.12))
+        }
+        if intensity == .interactive {
+            g = g.interactive()
+        }
+        return g
     }
 }
 

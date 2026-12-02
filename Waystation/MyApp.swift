@@ -5,22 +5,6 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupIcons()
-
-        // Handle background launchd invocation for silent auto-re-signing
-        if CommandLine.arguments.contains("--headless-resign") {
-            Task {
-                print("[Waystation Daemon] Initiating background auto-resign...")
-                do {
-                    let updated = try await SigningManager.shared.reSignAll { current, total, name in
-                        print("[Waystation Daemon] [\(current)/\(total)] Re-signed \(name)")
-                    }
-                    print("[Waystation Daemon] Successfully refreshed \(updated.count) extension certificates.")
-                } catch {
-                    print("[Waystation Daemon] Auto-resign failed: \(error.localizedDescription)")
-                }
-                exit(0)
-            }
-        }
     }
 
     func setupIcons() {
@@ -36,7 +20,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// Process entry point. The launchd agent runs the binary with `--headless-resign`; that path must not
+/// start SwiftUI, open a window or show a Dock icon, so it is handled here before `MyApp.main()`.
 @main
+enum WaystationMain {
+    @MainActor
+    static func main() {
+        guard CommandLine.arguments.contains("--headless-resign") else {
+            MyApp.main()
+            return
+        }
+        Task {
+            print("[Waystation Daemon] Starting background re-sign at \(Date())")
+            do {
+                let report = try await SigningManager.shared.reSignAll(onOutputLine: { print($0) })
+                for failure in report.failed {
+                    print("[Waystation Daemon] FAILED \(failure.name): \(failure.reason)")
+                }
+                exit(report.failed.isEmpty ? 0 : 1)
+            } catch {
+                print("[Waystation Daemon] Could not read the extension registry: \(error.localizedDescription)")
+                exit(1)
+            }
+        }
+        dispatchMain()
+    }
+}
+
 struct MyApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @State private var settings = AppSettings.shared
@@ -74,9 +84,7 @@ struct MyApp: App {
         .commands {
             CommandMenu("Extensions") {
                 Button("Re-sign All Extensions") {
-                    Task {
-                        _ = try? await SigningManager.shared.reSignAll()
-                    }
+                    NotificationCenter.default.post(name: .reSignAllRequested, object: nil)
                 }
                 .keyboardShortcut("r", modifiers: [.command])
             }

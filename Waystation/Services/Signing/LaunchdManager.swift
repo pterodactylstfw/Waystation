@@ -87,6 +87,8 @@ public actor LaunchdManager {
                 <integer>\(intervalSeconds)</integer>
                 <key>RunAtLoad</key>
                 <false/>
+                <key>ProcessType</key>
+                <string>Background</string>
                 <key>StandardOutPath</key>
                 <string>\(stdoutLog)</string>
                 <key>StandardErrorPath</key>

@@ -62,6 +62,8 @@ struct StoreView: View {
                         .frame(width: 26, height: 26)
                         .help("Chrome Web Store Home")
                     }
+                    .padding(.horizontal, 4)
+                    .glassEffect(.regular.interactive(), in: .capsule)
 
                     Spacer()
 
@@ -76,7 +78,6 @@ struct StoreView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(Color(nsColor: .windowBackgroundColor))
 
                 // Loading Progress Bar
                 if viewModel.isLoading {
@@ -119,12 +120,7 @@ struct StoreView: View {
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 14)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(Color(nsColor: .separatorColor).opacity(0.4), lineWidth: 1)
-                    )
-                    .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 14, style: .continuous))
                     .padding(.bottom, 24)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))

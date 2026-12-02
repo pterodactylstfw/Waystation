@@ -13,7 +13,7 @@ public struct StoreExtensionPayload: Identifiable, Sendable, Hashable {
         let cleanedId = extensionId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard let regex = Self.idRegex,
               let _ = regex.firstMatch(in: cleanedId, range: NSRange(location: 0, length: cleanedId.utf16.count)) else {
-            throw WaystationError.downloadFailed(reason: "ID extensie Chrome invalid (sunt necesare 32 de caractere a-z): '\(extensionId)'")
+            throw WaystationError.downloadFailed(reason: "Invalid Chrome extension ID (32 characters a-z required): '\(extensionId)'")
         }
 
         self.extensionId = cleanedId

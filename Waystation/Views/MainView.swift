@@ -62,6 +62,10 @@ public struct MainView: View {
         .sheet(isPresented: $appState.showHelpGuide) {
             HelpGuideView()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .reSignAllRequested)) { _ in
+            // ⌘R goes through the Library view model so the list, badges and log drawer update.
+            Task { await appState.libraryViewModel.reSignAll() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .showHelpGuide)) { _ in
             appState.showHelpGuide = true
         }

@@ -38,7 +38,7 @@ public actor ConverterService {
             try fileManager.createDirectory(at: projectLocationURL, withIntermediateDirectories: true)
         } catch {
             throw WaystationError.conversionFailed(
-                reason: "Nu s-a putut crea directorul de conversie: \(error.localizedDescription)",
+                reason: "Could not create the conversion folder: \(error.localizedDescription)",
                 exitCode: 1
             )
         }
@@ -59,6 +59,7 @@ public actor ConverterService {
             "--app-name", cleanAppName,
             "--bundle-identifier", resolvedBundleID,
             "--swift",
+            "--macos-only",
             "--no-open",
             "--no-prompt",
             "--force"
@@ -81,28 +82,30 @@ public actor ConverterService {
 
         // 4. Locate the generated .xcodeproj file inside projectLocationURL
         guard let xcodeProjURL = findXcodeProject(in: projectLocationURL) else {
+            // The converter exited 0 but left no usable project: show what it did write and what it said.
+            let written = (fileManager.enumerator(atPath: projectLocationURL.path)?.allObjects as? [String] ?? [])
+                .prefix(40).joined(separator: "\n")
+            let said = (result.standardOutput + "\n" + result.standardError)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .components(separatedBy: "\n").suffix(15).joined(separator: "\n")
             throw WaystationError.conversionFailed(
-                reason: "Proiectul .xcodeproj nu a fost găsit în folderul de ieșire după conversie.",
+                reason: "safari-web-extension-converter exited 0 but produced no .xcodeproj containing project.pbxproj or project.xcproj in \(projectLocationURL.path).\nFiles written:\n\(written.isEmpty ? "(none)" : written)\nConverter output:\n\(said.isEmpty ? "(none)" : said)",
                 exitCode: result.exitCode
             )
         }
 
         onOutputLine?("Conversion succeeded! Xcode project ready at: \(xcodeProjURL.path)")
 
-        // 5. Patch project.pbxproj to fix macOS deployment target and bundle ID mismatch
+        // 5. Patch the project file to fix macOS deployment target and bundle ID mismatch
         try patchXcodeProject(at: xcodeProjURL, appName: cleanAppName, bundleID: resolvedBundleID)
 
         // 6. Build the container .app bundle and copy to ~/Library/Application Support/Waystation/Extensions/
-        var containerAppURL: URL?
-        do {
-            containerAppURL = try await buildAndStageContainerApp(
-                projectURL: xcodeProjURL,
-                appName: cleanAppName,
-                onOutputLine: onOutputLine
-            )
-        } catch {
-            onOutputLine?("[Build] Notice: Automatic container build warning: \(error.localizedDescription)")
-        }
+        // A failed build must fail the install; otherwise the Library records an extension that was never built.
+        let containerAppURL = try await buildAndStageContainerApp(
+            projectURL: xcodeProjURL,
+            appName: cleanAppName,
+            onOutputLine: onOutputLine
+        )
 
         return ConvertedProject(
             appName: cleanAppName,
@@ -115,20 +118,43 @@ public actor ConverterService {
     }
 
     private func patchXcodeProject(at projectURL: URL, appName: String, bundleID: String) throws {
-        let pbxprojURL = projectURL.appendingPathComponent("project.pbxproj")
+        // Newer Xcode writes project.xcproj (JSON-like) instead of project.pbxproj.
+        let legacyURL = projectURL.appendingPathComponent("project.pbxproj")
+        let pbxprojURL = fileManager.fileExists(atPath: legacyURL.path)
+            ? legacyURL : projectURL.appendingPathComponent("project.xcproj")
         let content: String
         do {
             content = try String(contentsOf: pbxprojURL, encoding: .utf8)
         } catch {
             throw WaystationError.conversionFailed(
-                reason: "Eșec la citirea project.pbxproj din '\(pbxprojURL.path)': \(error.localizedDescription)",
+                reason: "Could not read the project file at '\(pbxprojURL.path)': \(error.localizedDescription)",
                 exitCode: 1
             )
         }
 
+        let updated = Self.patchedPBXProj(content, bundleID: bundleID)
+
+        do {
+            try updated.write(to: pbxprojURL, atomically: true, encoding: .utf8)
+        } catch {
+            throw WaystationError.conversionFailed(
+                reason: "Could not save changes to \(pbxprojURL.lastPathComponent): \(error.localizedDescription)",
+                exitCode: 1
+            )
+        }
+    }
+
+    /// Pure text transform applied to the generated project.pbxproj (split out so it can be unit tested).
+    nonisolated static func patchedPBXProj(_ content: String, bundleID: String) -> String {
         var updated = content.replacingOccurrences(
             of: "MACOSX_DEPLOYMENT_TARGET = 10.14;",
             with: "MACOSX_DEPLOYMENT_TARGET = 14.0;"
+        )
+        // xcproj inherits the converting Xcode's own macOS version (e.g. 27.2), too new for most Macs.
+        updated = updated.replacingOccurrences(
+            of: #""MACOSX_DEPLOYMENT_TARGET": "[^"]+""#,
+            with: "\"MACOSX_DEPLOYMENT_TARGET\": \"14.0\"",
+            options: .regularExpression
         )
 
         // Ensure both host app and extension targets have perfectly aligned bundle identifiers.
@@ -139,39 +165,25 @@ public actor ConverterService {
         var lines = updated.components(separatedBy: "\n")
         for i in 0..<lines.count {
             let line = lines[i]
-            if line.contains("PRODUCT_BUNDLE_IDENTIFIER =") {
-                if line.contains(".Extension") {
-                    lines[i] = line.replacingOccurrences(
-                        of: #"PRODUCT_BUNDLE_IDENTIFIER = [^;]+;"#,
-                        with: "PRODUCT_BUNDLE_IDENTIFIER = \(bundleID).Extension;",
-                        options: .regularExpression
-                    )
-                } else {
-                    lines[i] = line.replacingOccurrences(
-                        of: #"PRODUCT_BUNDLE_IDENTIFIER = [^;]+;"#,
-                        with: "PRODUCT_BUNDLE_IDENTIFIER = \(bundleID);",
-                        options: .regularExpression
-                    )
-                }
-            }
+            guard line.contains("PRODUCT_BUNDLE_IDENTIFIER") else { continue }
+            let id = line.contains(".Extension") ? "\(bundleID).Extension" : bundleID
+            // pbxproj: `PRODUCT_BUNDLE_IDENTIFIER = x;`   xcproj: `"PRODUCT_BUNDLE_IDENTIFIER": "x",`
+            lines[i] = line
+                .replacingOccurrences(of: #"PRODUCT_BUNDLE_IDENTIFIER = [^;]+;"#,
+                                      with: "PRODUCT_BUNDLE_IDENTIFIER = \(id);", options: .regularExpression)
+                .replacingOccurrences(of: #""PRODUCT_BUNDLE_IDENTIFIER": "[^"]+""#,
+                                      with: "\"PRODUCT_BUNDLE_IDENTIFIER\": \"\(id)\"", options: .regularExpression)
         }
         updated = lines.joined(separator: "\n")
 
-        do {
-            try updated.write(to: pbxprojURL, atomically: true, encoding: .utf8)
-        } catch {
-            throw WaystationError.conversionFailed(
-                reason: "Eșec la salvarea modificărilor în project.pbxproj: \(error.localizedDescription)",
-                exitCode: 1
-            )
-        }
+        return updated
     }
 
     private func buildAndStageContainerApp(
         projectURL: URL,
         appName: String,
         onOutputLine: (@Sendable (String) -> Void)?
-    ) async throws -> URL? {
+    ) async throws -> URL {
         onOutputLine?("[Build] Compiling container application for '\(appName)'...")
 
         let signingIdentity = await SigningManager.shared.detectSigningIdentity(onOutputLine: onOutputLine)
@@ -189,7 +201,7 @@ public actor ConverterService {
         do {
             try fileManager.createDirectory(at: tempDerivedDataURL, withIntermediateDirectories: true)
         } catch {
-            throw WaystationError.projectBuildFailed(reason: "Eșec la crearea folderului temporar de build: \(error.localizedDescription)")
+            throw WaystationError.projectBuildFailed(reason: "Could not create the temporary build folder: \(error.localizedDescription)")
         }
 
         defer {
@@ -216,8 +228,14 @@ public actor ConverterService {
         )
 
         guard buildResult.isSuccess else {
-            onOutputLine?("[Build] xcodebuild compilation failed. Container app can be built directly in Xcode.")
-            return nil
+            let output = buildResult.standardError.isEmpty ? buildResult.standardOutput : buildResult.standardError
+            // Keep the alert readable: the full output is already in the Log Drawer.
+            let tail = output.trimmingCharacters(in: .whitespacesAndNewlines)
+                .components(separatedBy: "\n").suffix(8).joined(separator: "\n")
+            onOutputLine?("[Build] xcodebuild failed with exit code \(buildResult.exitCode).")
+            throw WaystationError.projectBuildFailed(
+                reason: "xcodebuild exited with code \(buildResult.exitCode). Project: \(projectURL.path)\n\(tail)"
+            )
         }
 
         onOutputLine?("[Build] Container app compilation successful! Staging to Application Support...")
@@ -231,7 +249,7 @@ public actor ConverterService {
         do {
             try fileManager.createDirectory(at: extensionsDir, withIntermediateDirectories: true)
         } catch {
-            throw WaystationError.projectBuildFailed(reason: "Eșec la crearea folderului de extensii din Application Support: \(error.localizedDescription)")
+            throw WaystationError.projectBuildFailed(reason: "Could not create the Extensions folder in Application Support: \(error.localizedDescription)")
         }
         let destinationAppURL = extensionsDir.appendingPathComponent("\(appName).app")
 
@@ -252,24 +270,10 @@ public actor ConverterService {
             }
         }
 
-        // 2. Fallback: also check global DerivedData if something unexpected occurred
-        if foundAppURL == nil {
-            let globalDerivedData = fileManager.homeDirectoryForCurrentUser
-                .appendingPathComponent("Library/Developer/Xcode/DerivedData", isDirectory: true)
-
-            if let enumerator = fileManager.enumerator(at: globalDerivedData, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
-                while let fileURL = enumerator.nextObject() as? URL {
-                    if fileURL.pathExtension == "app" && fileURL.lastPathComponent == "\(appName).app" {
-                        foundAppURL = fileURL
-                        break
-                    }
-                }
-            }
-        }
-
         guard let sourceAppURL = foundAppURL else {
-            onOutputLine?("[Build] Note: Could not locate compiled container .app in build directory. Extension can still be launched via Xcode.")
-            return nil
+            throw WaystationError.projectBuildFailed(
+                reason: "xcodebuild succeeded but '\(appName).app' was not found in the build output. Project: \(projectURL.path)"
+            )
         }
 
         // 3. Stage .app into Application Support/Waystation/Extensions/
@@ -290,18 +294,18 @@ public actor ConverterService {
         // 5. Register with macOS LaunchServices so Safari immediately recognizes the extension
         let lsregisterPath = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
         if fileManager.fileExists(atPath: lsregisterPath) {
-            _ = try await processRunner.run(
-                command: lsregisterPath,
-                arguments: ["-f", "-R", destinationAppURL.path],
-                onOutputLine: nil
-            )
-            onOutputLine?("[Build] Registered container app with macOS LaunchServices.")
+            let status = await processRunner.runQuietly(command: lsregisterPath, arguments: ["-f", "-R", destinationAppURL.path], timeout: 20)
+            onOutputLine?(status == 0
+                ? "[Build] Registered container app with macOS LaunchServices."
+                : "[Build] Warning: LaunchServices registration did not finish (\(status.map { "exit code \($0)" } ?? "timed out")). Opening the app once registers it too.")
         }
 
         return destinationAppURL
     }
 
-    /// Recursively searches for an `.xcodeproj` directory within the given root URL.
+    /// Recursively searches for an `.xcodeproj` that actually contains a `project.pbxproj`
+    /// (or `project.xcproj`, the format newer Xcode versions write).
+    /// A bare `.xcodeproj` folder (e.g. a half-written converter output) is skipped, not returned.
     private func findXcodeProject(in rootURL: URL) -> URL? {
         guard let enumerator = fileManager.enumerator(
             at: rootURL,
@@ -311,8 +315,11 @@ public actor ConverterService {
             return nil
         }
 
-        for case let fileURL as URL in enumerator {
-            if fileURL.pathExtension == "xcodeproj" {
+        for case let fileURL as URL in enumerator where fileURL.pathExtension == "xcodeproj" {
+            enumerator.skipDescendants()
+            if ["project.pbxproj", "project.xcproj"].contains(where: {
+                fileManager.fileExists(atPath: fileURL.appendingPathComponent($0).path)
+            }) {
                 return fileURL
             }
         }

@@ -31,7 +31,7 @@ public final class StoreViewModel: Sendable {
     public var isDownloading: Bool = false
     public var downloadProgress: Double = 0.0
     public var downloadErrorMessage: String?
-    public var onTriggerPipeline: (@MainActor @Sendable (URL) async -> Void)?
+    public var onTriggerPipeline: (@MainActor @Sendable (URL, String) async -> Void)?
 
     public var logDrawerViewModel: LogDrawerViewModel?
 
@@ -59,7 +59,7 @@ public final class StoreViewModel: Sendable {
 
     public init(
         logDrawerViewModel: LogDrawerViewModel? = nil,
-        onTriggerPipeline: (@MainActor @Sendable (URL) async -> Void)? = nil
+        onTriggerPipeline: (@MainActor @Sendable (URL, String) async -> Void)? = nil
     ) {
         self.logDrawerViewModel = logDrawerViewModel
         self.onTriggerPipeline = onTriggerPipeline
@@ -166,40 +166,10 @@ public final class StoreViewModel: Sendable {
         }
     }
 
-    /// Checks if the extension is already present in the local Library registry
+    /// Checks if the extension is already in the Library. Entries are keyed by Chrome extension ID,
+    /// so this is an exact match; names are not compared (two extensions can share a name).
     public func findInstalledExtension(title: String, extId: String) async -> InstalledExtension? {
-        guard let installed = try? await ExtensionRegistry.shared.loadAll() else { return nil }
-
-        let normalize: (String) -> String = { text in
-            text.lowercased().filter { $0.isLetter || $0.isNumber }
-        }
-
-        let cleanTitle = normalize(title)
-        let cleanExtId = normalize(extId)
-
-        return installed.first { ext in
-            let cleanName = normalize(ext.name)
-            let cleanId = normalize(ext.id)
-
-            // Direct ID match
-            if !cleanExtId.isEmpty && cleanId == cleanExtId {
-                return true
-            }
-
-            // Exact or clean title/name match
-            if !cleanTitle.isEmpty {
-                if cleanName == cleanTitle || cleanId == cleanTitle {
-                    return true
-                }
-                // Only allow mutual containment if both strings are substantial (>= 6 chars) to avoid false positives
-                if cleanTitle.count >= 6 && cleanName.count >= 6 {
-                    if cleanName.contains(cleanTitle) || cleanTitle.contains(cleanName) {
-                        return true
-                    }
-                }
-            }
-            return false
-        }
+        try? await ExtensionRegistry.shared.find(id: extId)
     }
 
     public func handleAddToSafari(payload: StoreExtensionPayload) {
@@ -242,7 +212,7 @@ public final class StoreViewModel: Sendable {
 
             // Hand off to the conversion pipeline
             if let onTriggerPipeline = onTriggerPipeline {
-                await onTriggerPipeline(destinationURL)
+                await onTriggerPipeline(destinationURL, payload.extensionId)
             }
         } catch let error as WaystationError {
             logDrawerViewModel?.append(line: "[Store] Error downloading CRX: \(error.localizedDescription)")

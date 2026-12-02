@@ -55,15 +55,80 @@ public actor SafariAutomationService {
     private let registry: ExtensionRegistry
     private let lsregisterPath = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
-    /// Persisted set of Safari PIDs that have had unsigned extensions enabled in their current lifecycle.
-    private var sessionEnabledPIDs: Set<Int> {
-        get {
-            let list = UserDefaults.standard.array(forKey: "WaystationEnabledSafariPIDs") as? [Int] ?? []
-            return Set(list)
-        }
-        set {
-            UserDefaults.standard.set(Array(newValue), forKey: "WaystationEnabledSafariPIDs")
-        }
+    /// Safari PIDs in which Waystation has *seen* the checkbox on. Safari resets the setting only on quit,
+    /// so a match means "still on unless you unchecked it by hand". Never used to infer "off".
+    private var seenEnabledPIDs: Set<Int> = []
+
+    /// Words that identify Safari UI by title, per language. Everything else is found by structure or
+    /// keyboard shortcut so a non-English Safari still works. Add a language by adding its word here.
+    /// shortcut: Romanian words are best guesses; if the log shows "not found", paste the listed titles.
+    nonisolated static let unsignedKeywords = ["unsigned", "nesemnat", "nesemnate"]
+    nonisolated static let developerSettingsKeywords = ["developer settings", "dezvoltator", "dezvoltare"]
+
+    /// AppleScript handlers shared by every script below.
+    /// The Develop menu is the one holding ⌥⌘I (Show Web Inspector), which is the same in every language.
+    nonisolated private static var scriptHelpers: String {
+        func list(_ words: [String]) -> String { "{" + words.map { "\"\($0)\"" }.joined(separator: ", ") + "}" }
+        return """
+        on findDevelopMenu(p)
+            tell application "System Events"
+                set mb to menu bar 1 of p
+                repeat with i from (count of menu bar items of mb) to 2 by -1
+                    try
+                        set m to menu 1 of menu bar item i of mb
+                        repeat with mi in menu items of m
+                            try
+                                if (value of attribute "AXMenuItemCmdChar" of mi) is "I" and (value of attribute "AXMenuItemCmdModifiers" of mi) is 2 then return m
+                            end try
+                        end repeat
+                    end try
+                end repeat
+            end tell
+            return missing value
+        end findDevelopMenu
+
+        on hasWord(t, kws)
+            if t is missing value then return false
+            repeat with k in kws
+                if (t as text) contains (k as text) then return true
+            end repeat
+            return false
+        end hasWord
+
+        on findUnsignedCheckbox(p)
+            tell application "System Events"
+                repeat with w in windows of p
+                    try
+                        repeat with chk in checkboxes of group 1 of group 1 of w
+                            if my hasWord(name of chk, \(list(unsignedKeywords))) then return contents of chk
+                        end repeat
+                    end try
+                end repeat
+            end tell
+            return missing value
+        end findUnsignedCheckbox
+
+        on openDeveloperSettings(p)
+            set devMenu to my findDevelopMenu(p)
+            if devMenu is missing value then return "DEVELOP_MENU_MISSING"
+            tell application "System Events"
+                set titles to {}
+                repeat with mi in menu items of devMenu
+                    try
+                        set t to name of mi
+                        if my hasWord(t, \(list(developerSettingsKeywords))) then
+                            click mi
+                            return "OPENED"
+                        end if
+                        if t is not missing value then set end of titles to t
+                    end try
+                end repeat
+            end tell
+            set AppleScript's text item delimiters to " | "
+            return "SETTINGS_ITEM_NOT_FOUND: " & (titles as text)
+        end openDeveloperSettings
+
+        """
     }
 
     public init(
@@ -99,11 +164,10 @@ public actor SafariAutomationService {
         requestAccessibilityPrompt()
     }
 
-    /// Cleans up stored PIDs for Safari instances that have quit.
+    /// Forgets PIDs of Safari instances that have quit (quitting resets the setting).
     private func cleanTerminatedPIDs() {
-        let runningPIDs = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari").map { Int($0.processIdentifier) })
-        let current = sessionEnabledPIDs.intersection(runningPIDs)
-        sessionEnabledPIDs = current
+        let running = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari").map { Int($0.processIdentifier) })
+        seenEnabledPIDs.formIntersection(running)
     }
 
     /// Evaluates current Safari extension readiness and unsigned extensions toggle state.
@@ -139,132 +203,63 @@ public actor SafariAutomationService {
         )
     }
 
-    /// Queries Safari's UI hierarchy via AppleScript strictly passively (NO windows opened, NO flashing).
+    /// Reads the "Allow unsigned extensions" checkbox if Safari's Developer settings are open. Passive:
+    /// opens no windows. When the checkbox can't be seen, reports what was last *seen* in this Safari
+    /// process, or `.unknown` — it never guesses "off".
     private func inspectSafariUnsignedSetting() async -> SafariUnsignedStatus {
-        let script = """
+        let script = Self.scriptHelpers + """
         tell application "System Events"
-            if not (exists process "Safari") then return "NOT_RUNNING"
-            tell (first process whose bundle identifier is "com.apple.Safari")
-                -- Check if Develop menu exists
-                if not (exists menu bar item "Develop" of menu bar 1) then
-                    return "DEVELOP_MENU_MISSING"
-                end if
-
-                -- 1. Check Develop menu item directly (Safari 16 and older fallback)
-                try
-                    set devMenu to menu "Develop" of menu bar item "Develop" of menu bar 1
-                    if exists menu item "Allow Unsigned Extensions" of devMenu then
-                        set mItem to menu item "Allow Unsigned Extensions" of devMenu
-                        set mValue to value of attribute "AXMenuItemMarkChar" of mItem
-                        if mValue is "✓" or mValue is true or mValue is 1 then
-                            return "ENABLED"
-                        else
-                            return "DISABLED"
-                        end if
-                    end if
-                end try
-
-                -- 2. Passively check Developer settings window IF ALREADY OPEN (never open or close it!)
-                if exists window "Developer" then
-                    tell window "Developer"
-                        try
-                            set chk to checkbox "Allow unsigned extensions" of group 1 of group 1
-                            if (value of chk is 1) then return "WINDOW_OPEN_ENABLED"
-                            return "WINDOW_OPEN_DISABLED"
-                        end try
-                    end tell
-                end if
-
-                return "PASSIVE_UNKNOWN"
-            end tell
+            if not (exists (first process whose bundle identifier is "com.apple.Safari")) then return "NOT_RUNNING"
+            set p to first process whose bundle identifier is "com.apple.Safari"
         end tell
+        if my findDevelopMenu(p) is missing value then return "DEVELOP_MENU_MISSING"
+        set chk to my findUnsignedCheckbox(p)
+        if chk is missing value then return "UNKNOWN"
+        tell application "System Events"
+            if (value of chk) is 1 then return "ENABLED"
+        end tell
+        return "DISABLED"
         """
 
-        do {
-            let result = try await processRunner.run(
-                command: "/usr/bin/osascript",
-                arguments: ["-e", script],
-                onOutputLine: nil
-            )
+        guard let result = try? await processRunner.run(command: "/usr/bin/osascript", arguments: ["-e", script], onOutputLine: nil) else {
+            return .unknown("Could not read Safari's settings")
+        }
+        let output = result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let safariPID = currentSafariPID() else { return .safariNotRunning }
+        let pid = Int(safariPID)
 
-            let output = result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let currentPID = currentSafariPID() else { return .safariNotRunning }
-
-            switch output {
-            case "NOT_RUNNING":
-                return .safariNotRunning
-            case "DEVELOP_MENU_MISSING":
-                return .developMenuMissing
-            case "ENABLED":
-                var pids = sessionEnabledPIDs
-                pids.insert(Int(currentPID))
-                sessionEnabledPIDs = pids
-                return .enabled
-            case "DISABLED":
-                var pids = sessionEnabledPIDs
-                pids.remove(Int(currentPID))
-                sessionEnabledPIDs = pids
-                return .disabled
-            case "WINDOW_OPEN_ENABLED":
-                var pids = sessionEnabledPIDs
-                pids.insert(Int(currentPID))
-                sessionEnabledPIDs = pids
-                return .enabled
-            case "WINDOW_OPEN_DISABLED":
-                var pids = sessionEnabledPIDs
-                pids.remove(Int(currentPID))
-                sessionEnabledPIDs = pids
-                return .disabled
-            default:
-                // Passive check: window Developer is closed.
-                // Has this specific Safari instance been enabled during its active lifetime?
-                if sessionEnabledPIDs.contains(Int(currentPID)) {
-                    return .enabled
-                } else {
-                    return .disabled
-                }
-            }
-        } catch {
+        switch output {
+        case "NOT_RUNNING": return .safariNotRunning
+        case "DEVELOP_MENU_MISSING": return .developMenuMissing
+        case "ENABLED":
+            seenEnabledPIDs.insert(pid)
+            return .enabled
+        case "DISABLED":
+            seenEnabledPIDs.remove(pid)
             return .disabled
+        default:
+            if seenEnabledPIDs.contains(pid) { return .enabled }
+            if !result.standardError.isEmpty {
+                return .unknown("Could not read Safari's settings")
+            }
+            return .unknown("Unsigned extensions: status unknown")
         }
     }
 
-    /// Opens Safari Settings directly to Developer or Extensions tab.
-    public func openSafariExtensionSettings(onOutputLine: (@Sendable (String) -> Void)? = nil) async {
-        let script = """
-        tell application "Safari" to activate
-        tell application "System Events"
-            tell (first process whose bundle identifier is "com.apple.Safari")
-                set frontmost to true
-                try
-                    click menu item "Settings…" of menu "Safari" of menu bar item "Safari" of menu bar 1
-                on error
-                    try
-                        click menu item "Preferences…" of menu "Safari" of menu bar item "Safari" of menu bar 1
-                    end try
-                end try
-            end tell
-        end tell
-        """
-        _ = try? await processRunner.run(command: "/usr/bin/osascript", arguments: ["-e", script], onOutputLine: onOutputLine)
-    }
-
-    /// Opens Safari Developer Settings specifically to toggle Allow Unsigned Extensions.
+    /// Opens Safari's Developer settings (found by shortcut and keyword, not by English menu titles).
     public func openSafariDeveloperSettings(onOutputLine: (@Sendable (String) -> Void)? = nil) async {
-        let script = """
+        let script = Self.scriptHelpers + """
         tell application "Safari" to activate
         tell application "System Events"
-            tell (first process whose bundle identifier is "com.apple.Safari")
-                set frontmost to true
-                try
-                    click menu item "Developer Settings…" of menu "Develop" of menu bar item "Develop" of menu bar 1
-                on error errMsg
-                    return "Error: " & errMsg
-                end try
-            end tell
+            set p to first process whose bundle identifier is "com.apple.Safari"
+            set frontmost of p to true
         end tell
+        return my openDeveloperSettings(p)
         """
-        _ = try? await processRunner.run(command: "/usr/bin/osascript", arguments: ["-e", script], onOutputLine: onOutputLine)
+        if let result = try? await processRunner.run(command: "/usr/bin/osascript", arguments: ["-e", script], onOutputLine: nil) {
+            let out = result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+            if out != "OPENED" { onOutputLine?("[Safari] Could not open Developer settings: \(out)") }
+        }
     }
 
     public func openDeveloperSettings(onOutputLine: (@Sendable (String) -> Void)? = nil) async {
@@ -302,6 +297,21 @@ public actor SafariAutomationService {
         }
     }
 
+    /// Reverse of `registerAllContainers` for one app: drops its .appex plug-ins from PlugInKit and the
+    /// app from LaunchServices. Call before deleting the bundle, since both tools need the path on disk.
+    public func unregisterContainer(at appURL: URL, onOutputLine: (@Sendable (String) -> Void)? = nil) async {
+        guard appURL.pathExtension == "app", FileManager.default.fileExists(atPath: appURL.path) else { return }
+
+        let pluginsDir = appURL.appendingPathComponent("Contents/PlugIns")
+        if let plugins = try? FileManager.default.contentsOfDirectory(at: pluginsDir, includingPropertiesForKeys: nil) {
+            for plugin in plugins where plugin.pathExtension == "appex" {
+                _ = try? await processRunner.run(command: "/usr/bin/pluginkit", arguments: ["-r", plugin.path], onOutputLine: nil)
+            }
+        }
+        _ = try? await processRunner.run(command: lsregisterPath, arguments: ["-u", appURL.path], onOutputLine: nil)
+        onOutputLine?("[Safari] Unregistered '\(appURL.lastPathComponent)' from PlugInKit and LaunchServices.")
+    }
+
     /// Prepares extensions, launches Safari, and assists the user in activating unsigned extensions.
     public func launchSafariAndPrepare(
         autoToggleDevelopOption: Bool = false,
@@ -334,88 +344,68 @@ public actor SafariAutomationService {
         onOutputLine?("[Safari] Pro-tip: Keep Safari running in the background (close windows with ⌘W, do not ⌘Q) to maintain extensions active indefinitely.")
     }
 
-    /// Executes AppleScript via osascript to toggle the Allow Unsigned Extensions setting in Safari on user request.
+    /// Turns on "Allow unsigned extensions", opening Developer settings if needed. Returns true when the
+    /// checkbox reads on, or when Safari is waiting for the user's password/Touch ID to confirm it.
     @discardableResult
     public func toggleAllowUnsignedExtensions(onOutputLine: (@Sendable (String) -> Void)? = nil) async -> Bool {
-        let script = """
+        let script = Self.scriptHelpers + """
         tell application "Safari" to activate
         tell application "System Events"
-            tell (first process whose bundle identifier is "com.apple.Safari")
-                set frontmost to true
-                delay 0.3
-                
-                -- Check if Developer window is already open, if not open Developer Settings
-                if not (exists window "Developer") then
-                    try
-                        click menu item "Developer Settings…" of menu "Develop" of menu bar item "Develop" of menu bar 1
-                        delay 0.5
-                    end try
-                end if
-
-                if exists window "Developer" then
-                    tell window "Developer"
-                        try
-                            set chk to checkbox "Allow unsigned extensions" of group 1 of group 1
-                            if (value of chk is 0) then
-                                click chk
-                                delay 0.3
-                            end if
-                            if (value of chk is 1) then
-                                return "Toggled successfully: 1"
-                            else
-                                return "Prompting authorization"
-                            end if
-                        on error errMsg
-                            return "Error: " & errMsg
-                        end try
-                    end tell
-                end if
-
-                -- Fallback: Safari 16 Develop menu
-                try
-                    set devMenu to menu "Develop" of menu bar item "Develop" of menu bar 1
-                    if exists menu item "Allow Unsigned Extensions" of devMenu then
-                        click menu item "Allow Unsigned Extensions" of devMenu
-                        return "Toggled successfully: 1"
-                    end if
-                on error errMsg
-                    return "Error: " & errMsg
-                end try
-
-                return "Could not find Allow Unsigned Extensions setting"
-            end tell
+            set p to first process whose bundle identifier is "com.apple.Safari"
+            set frontmost of p to true
         end tell
+        delay 0.3
+        set chk to my findUnsignedCheckbox(p)
+        if chk is missing value then
+            set opened to my openDeveloperSettings(p)
+            if opened is not "OPENED" then return opened
+            delay 0.6
+            set chk to my findUnsignedCheckbox(p)
+        end if
+        if chk is missing value then
+            set titles to {}
+            tell application "System Events"
+                try
+                    repeat with c in checkboxes of group 1 of group 1 of window 1 of p
+                        set end of titles to (name of c as text)
+                    end repeat
+                end try
+            end tell
+            set AppleScript's text item delimiters to " | "
+            return "CHECKBOX_NOT_FOUND: " & (titles as text)
+        end if
+        tell application "System Events"
+            if (value of chk) is 0 then
+                click chk
+                delay 0.4
+            end if
+            if (value of chk) is 1 then return "ENABLED"
+        end tell
+        return "AUTH_PENDING"
         """
 
         do {
-            let result = try await processRunner.run(
-                command: "/usr/bin/osascript",
-                arguments: ["-e", script],
-                onOutputLine: onOutputLine
-            )
-            let trimmed = result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.contains("Toggled successfully: 1") {
-                if let pid = currentSafariPID() {
-                    var pids = self.sessionEnabledPIDs
-                    pids.insert(Int(pid))
-                    self.sessionEnabledPIDs = pids
-                }
-                onOutputLine?("[Safari] Successfully activated 'Allow Unsigned Extensions'.")
+            let result = try await processRunner.run(command: "/usr/bin/osascript", arguments: ["-e", script], onOutputLine: nil)
+            let out = result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch out {
+            case "ENABLED":
+                if let pid = currentSafariPID() { seenEnabledPIDs.insert(Int(pid)) }
+                onOutputLine?("[Safari] 'Allow unsigned extensions' is on.")
                 return true
-            } else if trimmed.contains("Prompting authorization") {
-                if let pid = currentSafariPID() {
-                    var pids = self.sessionEnabledPIDs
-                    pids.insert(Int(pid))
-                    self.sessionEnabledPIDs = pids
-                }
-                onOutputLine?("[Safari] Complete authorization on screen (Touch ID / password) to enable unsigned extensions.")
+            case "AUTH_PENDING":
+                // Not recorded as enabled: the next status check reads the checkbox after the user confirms.
+                onOutputLine?("[Safari] Confirm with your password or Touch ID in Safari to finish enabling unsigned extensions.")
                 return true
-            } else {
-                onOutputLine?("[Safari] \(trimmed)")
+            case "DEVELOP_MENU_MISSING":
+                onOutputLine?("[Safari] The Develop menu is off. Turn on 'Show features for web developers' in Safari Settings > Advanced.")
+                return false
+            default:
+                let err = result.standardError.trimmingCharacters(in: .whitespacesAndNewlines)
+                onOutputLine?("[Safari] Could not turn on unsigned extensions: \(out.isEmpty ? err : out)")
                 return false
             }
         } catch {
-            onOutputLine?("[Safari] Could not access Safari Developer menu: \(error.localizedDescription)")
+            onOutputLine?("[Safari] Could not run the Safari automation script: \(error.localizedDescription)")
             return false
         }
     }

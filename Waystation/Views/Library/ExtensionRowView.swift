@@ -7,6 +7,9 @@ public struct ExtensionRowView: View {
     public let signatureStatus: SignatureVerificationResult?
     public let onReveal: () -> Void
     public let onUninstall: () -> Void
+    public let updateVersion: String?
+    public let isUpdating: Bool
+    public let onUpdate: () -> Void
 
     @State private var isHovered: Bool = false
 
@@ -14,8 +17,14 @@ public struct ExtensionRowView: View {
         ext: InstalledExtension,
         signatureStatus: SignatureVerificationResult? = nil,
         onReveal: @escaping () -> Void,
-        onUninstall: @escaping () -> Void
+        onUninstall: @escaping () -> Void,
+        updateVersion: String? = nil,
+        isUpdating: Bool = false,
+        onUpdate: @escaping () -> Void = {}
     ) {
+        self.updateVersion = updateVersion
+        self.isUpdating = isUpdating
+        self.onUpdate = onUpdate
         self.ext = ext
         self.signatureStatus = signatureStatus
         self.onReveal = onReveal
@@ -94,72 +103,26 @@ public struct ExtensionRowView: View {
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
 
-                    if ext.expirationStatus == .expired {
-                        // Expired state: Clear and unified indication
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(Color.red)
-                                .frame(width: 6, height: 6)
-                                .shadow(color: Color.red.opacity(0.5), radius: 2)
+                    // Badge reflects what `codesign --verify` reports right now, not a date-based guess.
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(signatureBadge.color)
+                            .frame(width: 6, height: 6)
+                            .shadow(color: signatureBadge.color.opacity(0.5), radius: 2)
 
-                            Text("Certificate Expired")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(Color.red)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.red.opacity(0.12))
-                        .clipShape(Capsule())
-
-                        HStack(spacing: 5) {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.system(size: 9))
-                                .foregroundStyle(Color.orange)
-
-                            Text("Re-sign Required")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(Color.orange)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.orange.opacity(0.12))
-                        .clipShape(Capsule())
-                        .help("The 7-day Apple developer certificate has expired. Click 'Re-sign All' to refresh it.")
-                    } else {
-                        // Active state: Days remaining
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(ext.expirationStatus.badgeColor)
-                                .frame(width: 6, height: 6)
-                                .shadow(color: ext.expirationStatus.badgeColor.opacity(0.5), radius: 2)
-
-                            Text(badgeText)
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(ext.expirationStatus.badgeColor)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(ext.expirationStatus.badgeColor.opacity(0.12))
-                        .clipShape(Capsule())
-
-                        // Live signature integrity badge
-                        if let sig = signatureStatus {
-                            HStack(spacing: 5) {
-                                Image(systemName: sig.isValidOnDisk ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(sig.isValidOnDisk ? Color.green : Color.red)
-
-                                Text(sig.isAdHoc ? "Ad-hoc" : (sig.isValidOnDisk ? "Verified" : "Corrupt"))
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(sig.isValidOnDisk ? Color.secondary : Color.red)
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background((sig.isValidOnDisk ? Color.secondary : Color.red).opacity(0.08))
-                            .clipShape(Capsule())
-                            .help(sig.statusMessage)
-                        }
+                        Text(signatureBadge.title)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(signatureBadge.color)
                     }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(signatureBadge.color.opacity(0.12))
+                    .clipShape(Capsule())
+                    .help(signatureStatus?.statusMessage ?? "Checking signature…")
+
+                    Label("Signed \(ext.lastSignedDate.formatted(.relative(presentation: .named)))", systemImage: "signature")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
                 }
                 .padding(.top, 2)
             }
@@ -168,24 +131,39 @@ public struct ExtensionRowView: View {
 
             // Actions
             HStack(spacing: 8) {
+                if let updateVersion {
+                    Button {
+                        onUpdate()
+                    } label: {
+                        if isUpdating {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Label("Update to v\(updateVersion)", systemImage: "arrow.down.circle")
+                        }
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .disabled(isUpdating)
+                    .help("Download v\(updateVersion) from the Chrome Web Store and reinstall")
+                }
+
                 Button {
                     onReveal()
                 } label: {
-                    Image(systemName: "folder")
-                        .font(.system(size: 12))
+                    Label("Show in Finder", systemImage: "folder")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
+                .buttonStyle(.glass)
+                .controlSize(.large)
                 .help("Reveal container app in Finder")
 
                 Button(role: .destructive) {
                     onUninstall()
                 } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 12))
+                    Label("Uninstall", systemImage: "trash")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
+                .buttonStyle(.glass)
+                .tint(.red)
+                .controlSize(.large)
                 .help("Uninstall extension")
             }
         }
@@ -198,15 +176,9 @@ public struct ExtensionRowView: View {
         }
     }
 
-    private var badgeText: String {
-        let days = ext.daysRemaining
-        switch ext.expirationStatus {
-        case .valid:
-            return "\(days) days remaining"
-        case .warning:
-            return "\(days) day\(days == 1 ? "" : "s") left"
-        case .expired:
-            return "Certificate Expired"
-        }
+    private var signatureBadge: (title: String, color: Color) {
+        guard let sig = signatureStatus else { return ("Checking…", .secondary) }
+        if !sig.isValidOnDisk { return ("Re-sign Required", .red) }
+        return sig.isAdHoc ? ("Signed (Ad-hoc)", .green) : ("Signed", .green)
     }
 }

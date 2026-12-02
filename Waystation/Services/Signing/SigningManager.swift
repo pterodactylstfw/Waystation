@@ -145,7 +145,7 @@ public actor SigningManager {
         }
     }
 
-    /// Creates a temporary entitlements file containing the mandatory macOS App Sandbox entitlement.
+    /// Creates a temporary entitlements file with the App Sandbox entitlement plus the two the Xcode template adds.
     /// PlugInKit rejects all plug-ins without this entitlement ("plug-ins must be sandboxed").
     private func createSandboxEntitlementsFile() throws -> URL {
         let tempURL = FileManager.default.temporaryDirectory
@@ -157,6 +157,12 @@ public actor SigningManager {
         <dict>
             <key>com.apple.security.app-sandbox</key>
             <true/>
+            <!-- Same as Xcode's Safari extension template. Without network.client a sandboxed WKWebView
+                 stays blank, so the container app's "turn on the extension" page never shows. -->
+            <key>com.apple.security.network.client</key>
+            <true/>
+            <key>com.apple.security.files.user-selected.read-only</key>
+            <true/>
         </dict>
         </plist>
         """
@@ -164,7 +170,7 @@ public actor SigningManager {
             try content.write(to: tempURL, atomically: true, encoding: .utf8)
             return tempURL
         } catch {
-            throw WaystationError.signingFailed(reason: "Eșec la crearea fișierului sandbox entitlements: \(error.localizedDescription)")
+            throw WaystationError.signingFailed(reason: "Could not create the sandbox entitlements file: \(error.localizedDescription)")
         }
     }
 
@@ -184,7 +190,7 @@ public actor SigningManager {
         onOutputLine?("[Signing] Signing '\(targetURL.lastPathComponent)' with identity '\(resolvedIdentity)'...")
 
         guard FileManager.default.fileExists(atPath: targetURL.path) else {
-            throw WaystationError.signingFailed(reason: "Calea specificată nu există pe disc: \(targetURL.path)")
+            throw WaystationError.signingFailed(reason: "The path does not exist on disk: \(targetURL.path)")
         }
 
         let entitlementsURL = try createSandboxEntitlementsFile()
@@ -210,7 +216,7 @@ public actor SigningManager {
                 )
                 if !appexResult.isSuccess {
                     let err = appexResult.standardError.isEmpty ? appexResult.standardOutput : appexResult.standardError
-                    throw WaystationError.signingFailed(reason: "Eșec la semnarea plugin-ului nested '\(item.lastPathComponent)': \(err.trimmingCharacters(in: .whitespacesAndNewlines))")
+                    throw WaystationError.signingFailed(reason: "Could not sign nested plugin '\(item.lastPathComponent)': \(err.trimmingCharacters(in: .whitespacesAndNewlines))")
                 }
             }
         }
@@ -237,16 +243,27 @@ public actor SigningManager {
         onOutputLine?("[Signing] Successfully signed '\(targetURL.lastPathComponent)'.")
     }
 
-    /// Iterates through all registered extensions and re-signs their container apps (Story 3.2).
-    /// Resets each extension's `lastSignedDate` to `Date()` upon success.
+    /// Outcome of one batch re-sign. `updated` holds every registry entry after the run;
+    /// only entries in `succeeded` had their `lastSignedDate` moved.
+    public struct ReSignReport: Sendable {
+        public var updated: [InstalledExtension] = []
+        public var succeeded: [String] = []
+        public var failed: [(name: String, reason: String)] = []
+    }
+
+    /// The single re-sign path used by the Library button, the ⌘R menu command and the launchd agent.
+    /// An extension counts as re-signed only if `codesign` succeeds and the result verifies on disk;
+    /// anything else is reported as a failure and keeps its previous `lastSignedDate`.
     public func reSignAll(
         onProgress: (@Sendable (Int, Int, String) -> Void)? = nil,
         onOutputLine: (@Sendable (String) -> Void)? = nil
-    ) async throws -> [InstalledExtension] {
-        var extensions = try await registry.loadAll()
+    ) async throws -> ReSignReport {
+        var report = ReSignReport()
+        let extensions = try await registry.loadAll()
+        report.updated = extensions
         guard !extensions.isEmpty else {
             onOutputLine?("[Signing] No installed extensions to re-sign.")
-            return []
+            return report
         }
 
         onOutputLine?("[Signing] Resolving code signing identity for \(extensions.count) extension(s)...")
@@ -254,29 +271,37 @@ public actor SigningManager {
 
         for (index, ext) in extensions.enumerated() {
             onProgress?(index + 1, extensions.count, ext.name)
-            var updated = ext
 
-            if let resolvedApp = resolveAppBundle(for: ext) {
-                do {
-                    try await sign(targetURL: resolvedApp, identity: identity, onOutputLine: onOutputLine)
-                    updated.containerAppPath = resolvedApp.path
-                } catch {
-                    onOutputLine?("[Signing] Warning: Code signing failed for '\(ext.name)': \(error.localizedDescription)")
-                }
-            } else if ext.containerAppURL.pathExtension == "xcodeproj" {
-                onOutputLine?("[Signing] Container .app not found on disk for '\(ext.name)'. Build the project in Xcode to generate the .app container.")
-            } else {
-                onOutputLine?("[Signing] Warning: Container app bundle not found at '\(ext.containerAppPath)'.")
+            guard let appURL = resolveAppBundle(for: ext) else {
+                let reason = ext.containerAppURL.pathExtension == "xcodeproj"
+                    ? "No built .app found. Build the project in Xcode first."
+                    : "Container app not found at \(ext.containerAppPath)."
+                onOutputLine?("[Signing] Skipped '\(ext.name)': \(reason)")
+                report.failed.append((ext.name, reason))
+                continue
             }
 
-            // Reset expiration timer to now
-            updated.lastSignedDate = Date()
-            extensions[index] = updated
-            try await registry.update(updated)
+            do {
+                try await sign(targetURL: appURL, identity: identity, onOutputLine: onOutputLine)
+                let check = await verifySignature(for: appURL)
+                guard check.isValidOnDisk else {
+                    throw WaystationError.signingFailed(reason: "Signature did not verify: \(check.statusMessage)")
+                }
+
+                var updated = ext
+                updated.containerAppPath = appURL.path
+                updated.lastSignedDate = Date()
+                try await registry.update(updated)
+                report.updated[index] = updated
+                report.succeeded.append(ext.name)
+            } catch {
+                onOutputLine?("[Signing] Failed to re-sign '\(ext.name)': \(error.localizedDescription)")
+                report.failed.append((ext.name, error.localizedDescription))
+            }
         }
 
-        onOutputLine?("[Signing] Batch re-signing complete! All expiration countdowns reset to 7 days.")
-        return extensions
+        onOutputLine?("[Signing] Re-sign finished: \(report.succeeded.count)/\(extensions.count) succeeded.")
+        return report
     }
 
     /// Attempts to locate the compiled `.app` container within standard DerivedData or the project build directory.

@@ -93,8 +93,7 @@ public struct SettingsView: View {
                     }
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(nsColor: .controlBackgroundColor))
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .glassEffect(.regular, in: .rect(cornerRadius: 8, style: .continuous))
                 }
 
                 Toggle("Enable Background Auto-Resigning (launchd)", isOn: $settings.autoResignEnabled)
@@ -186,7 +185,7 @@ public struct SettingsView: View {
                                 self.isAccessibilityGranted = SafariAutomationService.shared.isAccessibilityGranted()
                             }
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.glass)
                         .controlSize(.small)
                     }
                 }
@@ -203,7 +202,7 @@ public struct SettingsView: View {
                     }) {
                         Label("Launch Safari & Prepare Extensions", systemImage: "arrow.up.forward.app")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
 
                     Spacer()
 
@@ -212,7 +211,7 @@ public struct SettingsView: View {
                             NSWorkspace.shared.open(url)
                         }
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
                 }
             }
             .padding(16)

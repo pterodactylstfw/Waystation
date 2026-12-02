@@ -36,13 +36,13 @@ public actor CRXDownloader {
         let idRegex = try NSRegularExpression(pattern: "^[a-z]{32}$")
         let range = NSRange(location: 0, length: extensionId.utf16.count)
         guard idRegex.firstMatch(in: extensionId, options: [], range: range) != nil else {
-            throw WaystationError.downloadFailed(reason: "ID extensie invalid: \(extensionId)")
+            throw WaystationError.downloadFailed(reason: "Invalid extension ID: \(extensionId)")
         }
 
         // Google Update API CRX endpoint URL
         let urlString = "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=130.0.0.0&acceptformat=crx2,crx3&x=id%3D\(extensionId)%26uc"
         guard let endpointURL = URL(string: urlString) else {
-            throw WaystationError.downloadFailed(reason: "URL invalid pentru endpoint-ul de descărcare.")
+            throw WaystationError.downloadFailed(reason: "Invalid download endpoint URL.")
         }
 
         try fileManager.createDirectory(at: downloadsDirectory, withIntermediateDirectories: true)
@@ -58,12 +58,12 @@ public actor CRXDownloader {
 
         guard let httpResponse = response as? HTTPURLResponse else {
             try? fileManager.removeItem(at: tempDownloadedURL)
-            throw WaystationError.downloadFailed(reason: "Răspuns server invalid.")
+            throw WaystationError.downloadFailed(reason: "Invalid server response.")
         }
 
         guard httpResponse.statusCode == 200 else {
             try? fileManager.removeItem(at: tempDownloadedURL)
-            throw WaystationError.downloadFailed(reason: "Serverul a returnat codul HTTP \(httpResponse.statusCode).")
+            throw WaystationError.downloadFailed(reason: "The server returned HTTP \(httpResponse.statusCode).")
         }
 
         // Validate header signature and move item off the cooperative thread pool
@@ -74,7 +74,7 @@ public actor CRXDownloader {
 
             guard headerData.count >= 4 else {
                 try? FileManager.default.removeItem(at: tempDownloadedURL)
-                throw WaystationError.downloadFailed(reason: "Pachetul descărcat este gol sau corupt.")
+                throw WaystationError.downloadFailed(reason: "The downloaded package is empty or corrupt.")
             }
 
             // Validate that received payload has CRX magic "Cr24" or standard ZIP "PK\x03\x04"
@@ -83,7 +83,7 @@ public actor CRXDownloader {
 
             guard isCRX || isZIP else {
                 try? FileManager.default.removeItem(at: tempDownloadedURL)
-                throw WaystationError.downloadFailed(reason: "Datele primite nu sunt un pachet de extensie valid (CRX/ZIP).")
+                throw WaystationError.downloadFailed(reason: "The downloaded data is not a valid extension package (CRX/ZIP).")
             }
 
             if FileManager.default.fileExists(atPath: destinationURL.path) {
@@ -94,6 +94,35 @@ public actor CRXDownloader {
 
         onProgress?(1.0)
         return destinationURL
+    }
+}
+
+extension CRXDownloader {
+    /// Asks Google's update API whether a newer version than `installedVersion` exists.
+    /// Returns the newer version string, or nil when the installed one is current.
+    public func latestVersion(extensionId: String, installedVersion: String) async throws -> String? {
+        guard extensionId.range(of: "^[a-z]{32}$", options: .regularExpression) != nil,
+              let v = installedVersion.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "."))),
+              let url = URL(string: "https://clients2.google.com/service/update2/crx?response=updatecheck&prodversion=130.0.0.0&acceptformat=crx2,crx3&x=id%3D\(extensionId)%26v%3D\(v)%26uc")
+        else { return nil }
+
+        let (data, response) = try await urlSession.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw WaystationError.downloadFailed(reason: "Update check returned HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0).")
+        }
+        return Self.parseUpdateCheck(String(decoding: data, as: UTF8.self), installedVersion: installedVersion)
+    }
+
+    /// Reads `<updatecheck status="ok" version="X"/>` from the update XML. "noupdate" or a missing tag means current.
+    nonisolated static func parseUpdateCheck(_ xml: String, installedVersion: String) -> String? {
+        guard let tagRange = xml.range(of: "<updatecheck[^>]*>", options: .regularExpression) else { return nil }
+        let tag = String(xml[tagRange])
+        func attr(_ name: String) -> String? {
+            guard let r = tag.range(of: "\\b\(name)=\"[^\"]*\"", options: .regularExpression) else { return nil }
+            return String(tag[r].dropFirst(name.count + 2).dropLast())
+        }
+        guard attr("status") == "ok", let version = attr("version"), version != installedVersion else { return nil }
+        return version
     }
 }
 

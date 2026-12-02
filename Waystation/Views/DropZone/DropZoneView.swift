@@ -73,6 +73,11 @@ public struct DropZoneView: View {
             }
         }
         .alert("Conversion Failed", isPresented: $viewModel.showConversionErrorAlert) {
+            if let projectURL = viewModel.failedProjectURL {
+                Button("Open in Xcode") {
+                    NSWorkspace.shared.open(projectURL)
+                }
+            }
             Button("OK", role: .cancel) {}
         } message: {
             if let err = viewModel.conversionError {
@@ -145,7 +150,7 @@ public struct DropZoneView: View {
             } label: {
                 Label("Browse Files...", systemImage: "folder")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
             .controlSize(.regular)
             .disabled(viewModel.isProcessing)
 
@@ -238,6 +243,8 @@ public struct DropZoneView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
 
+            warningsList(package.validationResult.warnings)
+
             VStack(alignment: .leading, spacing: 6) {
                 Text("Staged Location:")
                     .font(.caption)
@@ -260,7 +267,7 @@ public struct DropZoneView: View {
                 } label: {
                     Label("Choose Another", systemImage: "arrow.counterclockwise")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
                 .disabled(viewModel.isConverting)
 
                 Button {
@@ -280,7 +287,7 @@ public struct DropZoneView: View {
                     }
                     .fontWeight(.semibold)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .disabled(viewModel.isConverting)
             }
         }
@@ -319,6 +326,8 @@ public struct DropZoneView: View {
                     .clipShape(Capsule())
             }
 
+            warningsList(project.sourcePackage.validationResult.warnings)
+
             VStack(alignment: .leading, spacing: 6) {
                 Text("Generated Xcode Project:")
                     .font(.caption)
@@ -341,14 +350,14 @@ public struct DropZoneView: View {
                 } label: {
                     Label("Convert Another", systemImage: "arrow.counterclockwise")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
 
                 Button {
                     NSWorkspace.shared.activateFileViewerSelecting([project.xcodeProjectURL])
                 } label: {
                     Label("Reveal in Finder", systemImage: "folder")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
 
                 if let onGoToLibrary {
                     Button {
@@ -357,13 +366,35 @@ public struct DropZoneView: View {
                     } label: {
                         Label("Go to Library", systemImage: "square.grid.2x2")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                 }
             }
         }
         .padding(32)
         .frame(maxWidth: 580)
         .liquidGlass(cornerRadius: 20, intensity: .standard)
+    }
+
+    /// Non-fatal Safari compatibility notes from the manifest check.
+    @ViewBuilder
+    private func warningsList(_ warnings: [String]) -> some View {
+        if !warnings.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("May not fully work in Safari", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.orange)
+                ForEach(warnings, id: \.self) { warning in
+                    Text("• " + warning)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: 480, alignment: .leading)
+            .background(Color.orange.opacity(0.10))
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
     }
 
     private func selectFileWithOpenPanel() {

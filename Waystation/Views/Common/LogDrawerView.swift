@@ -25,19 +25,9 @@ public struct LogDrawerView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .background(.ultraThinMaterial)
-        .overlay(
-            Rectangle()
-                .frame(height: 1)
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.2), Color.white.opacity(0.04), Color.clear],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                ),
-            alignment: .top
-        )
+        .glassEffect(.regular, in: .rect(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 10)
+        .padding(.bottom, 8)
     }
 
     private var headerBar: some View {
@@ -82,7 +72,7 @@ public struct LogDrawerView: View {
                     }
                     .font(.system(size: 11))
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
                 .controlSize(.small)
                 .tint(viewModel.copiedToast ? .green : nil)
 
@@ -92,7 +82,7 @@ public struct LogDrawerView: View {
                     Image(systemName: "trash")
                         .font(.system(size: 11))
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
                 .controlSize(.small)
                 .help("Clear logs")
             }

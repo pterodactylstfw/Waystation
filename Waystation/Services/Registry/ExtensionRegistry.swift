@@ -8,8 +8,11 @@ public actor ExtensionRegistry {
     private let fileManager = FileManager.default
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
+    private let baseDirectory: URL?
 
-    public init() {
+    /// `baseDirectory` overrides `~/Library/Application Support/Waystation/` (used by tests).
+    public init(baseDirectory: URL? = nil) {
+        self.baseDirectory = baseDirectory
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
@@ -22,6 +25,7 @@ public actor ExtensionRegistry {
 
     /// `~/Library/Application Support/Waystation/`
     public var appSupportDirectory: URL {
+        if let baseDirectory { return baseDirectory }
         let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         return base.appendingPathComponent("Waystation", isDirectory: true)
     }
@@ -55,13 +59,12 @@ public actor ExtensionRegistry {
     }
 
     /// Registers a new extension or updates an existing one, saving atomically.
+    /// Also replaces an entry with the same bundle identifier: it points at the same `.app` on disk,
+    /// and this migrates entries saved under the old name-based key to the Chrome extension ID.
     public func register(_ ext: InstalledExtension) async throws {
         var all = try await loadAll()
-        if let idx = all.firstIndex(where: { $0.id == ext.id }) {
-            all[idx] = ext
-        } else {
-            all.append(ext)
-        }
+        all.removeAll { $0.id == ext.id || $0.bundleIdentifier == ext.bundleIdentifier }
+        all.append(ext)
         try await saveAll(all)
     }
 
@@ -69,7 +72,7 @@ public actor ExtensionRegistry {
     public func update(_ ext: InstalledExtension) async throws {
         var all = try await loadAll()
         guard let idx = all.firstIndex(where: { $0.id == ext.id }) else {
-            throw WaystationError.registryError(reason: "Extensia cu ID-ul '\(ext.id)' nu există în registru.")
+            throw WaystationError.registryError(reason: "No extension with ID '\(ext.id)' exists in the registry.")
         }
         all[idx] = ext
         try await saveAll(all)

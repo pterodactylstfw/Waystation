@@ -23,6 +23,12 @@ public final class LibraryViewModel {
     public var safariStatus: SafariHealthStatus?
     public var isCheckingSafari: Bool = false
 
+    // Web Store updates: extension ID -> newer version available on the Chrome Web Store.
+    public var availableUpdates: [String: String] = [:]
+    public var updatingExtensionID: String?
+    /// Hands a downloaded .crx to the conversion pipeline (wired by AppState, same path as Store installs).
+    public var onReinstall: (@MainActor (URL, String) async -> Void)?
+
     public let logDrawerViewModel: LogDrawerViewModel?
     private let registry: ExtensionRegistry
     private let signingManager: SigningManager
@@ -135,6 +141,7 @@ public final class LibraryViewModel {
             self.extensions = loaded.sorted { $0.installedDate > $1.installedDate }
             isLoading = false
             await verifyAllSignatures()
+            await checkForUpdates()
         } catch {
             self.errorMessage = "Failed to load extensions: \(error.localizedDescription)"
             self.isLoading = false
@@ -153,6 +160,40 @@ public final class LibraryViewModel {
 
         self.signatureStatuses = results
         self.isVerifyingSignatures = false
+    }
+
+    /// Asks the Chrome Web Store for newer versions of extensions keyed by a real Chrome ID.
+    /// Entries without one (unpacked folders with no manifest `key`) are skipped.
+    public func checkForUpdates() async {
+        var found: [String: String] = [:]
+        for ext in extensions where ext.id.range(of: "^[a-z]{32}$", options: .regularExpression) != nil {
+            do {
+                if let newer = try await CRXDownloader.shared.latestVersion(extensionId: ext.id, installedVersion: ext.version) {
+                    found[ext.id] = newer
+                }
+            } catch {
+                logDrawerViewModel?.append(line: "[Updates] Could not check '\(ext.name)': \(error.localizedDescription)")
+            }
+        }
+        availableUpdates = found
+        if !found.isEmpty {
+            logDrawerViewModel?.append(line: "[Updates] \(found.count) update(s) available on the Chrome Web Store.")
+        }
+    }
+
+    /// Downloads the latest .crx for `ext` and reinstalls it through the normal conversion pipeline.
+    public func updateExtension(_ ext: InstalledExtension) async {
+        guard updatingExtensionID == nil else { return }
+        updatingExtensionID = ext.id
+        defer { updatingExtensionID = nil }
+        logDrawerViewModel?.append(line: "[Updates] Downloading the latest '\(ext.name)' from the Chrome Web Store...")
+        do {
+            let crxURL = try await CRXDownloader.shared.downloadCRX(extensionId: ext.id)
+            await onReinstall?(crxURL, ext.id)
+            await loadExtensions()
+        } catch {
+            errorMessage = "Could not update '\(ext.name)': \(error.localizedDescription)"
+        }
     }
 
     /// Checks Safari's running state, Develop menu, and "Allow Unsigned Extensions" toggle.
@@ -174,50 +215,35 @@ public final class LibraryViewModel {
         await checkSafariHealth()
     }
 
-    /// Re-signs all installed extensions in batch and resets their expiration countdowns to 7 days (Story 3.2).
+    /// Re-signs every installed extension through `SigningManager.reSignAll`, the same path the
+    /// launchd agent uses. Only verified successes move an extension's `lastSignedDate`.
     public func reSignAll() async {
+        guard !isResigningAll else { return }
         isResigningAll = true
         errorMessage = nil
         logDrawerViewModel?.isStreaming = true
-        logDrawerViewModel?.append(line: "--- Initiating Batch Re-signing (Story 3.2) ---")
+        logDrawerViewModel?.append(line: "--- Re-signing all extensions ---")
 
-        var updatedList = extensions
-        var successCount = 0
-
-        for idx in updatedList.indices {
-            let ext = updatedList[idx]
-            resigningExtensionName = ext.name
-            logDrawerViewModel?.append(line: "[Re-sign] Processing '\(ext.name)' (v\(ext.version))...")
-
-            let appURL = ext.containerAppURL
-            guard FileManager.default.fileExists(atPath: appURL.path) else {
-                logDrawerViewModel?.append(line: "[Re-sign] Warning: Container app missing at \(appURL.path)")
-                continue
-            }
-
-            do {
-                try await signingManager.sign(targetURL: appURL) { [weak self] line in
-                    Task { @MainActor [weak self] in
-                        self?.logDrawerViewModel?.append(line: line)
-                    }
-                }
-
-                // Update lastSignedDate to now
-                updatedList[idx].lastSignedDate = Date()
-                try await registry.update(updatedList[idx])
-                successCount += 1
-                logDrawerViewModel?.append(line: "[Re-sign] Successfully re-signed '\(ext.name)'. Expiration reset to 7 days.")
-            } catch {
-                logDrawerViewModel?.append(line: "[Re-sign] Error re-signing '\(ext.name)': \(error.localizedDescription)")
-            }
+        let log: @Sendable (String) -> Void = { [weak self] line in
+            Task { @MainActor [weak self] in self?.logDrawerViewModel?.append(line: line) }
+        }
+        let progress: @Sendable (Int, Int, String) -> Void = { [weak self] _, _, name in
+            Task { @MainActor [weak self] in self?.resigningExtensionName = name }
         }
 
-        self.extensions = updatedList
-        self.isResigningAll = false
-        self.resigningExtensionName = nil
-        logDrawerViewModel?.isStreaming = false
-        logDrawerViewModel?.append(line: "--- Batch Re-signing Finished (\(successCount)/\(extensions.count) succeeded) ---")
+        do {
+            let report = try await signingManager.reSignAll(onProgress: progress, onOutputLine: log)
+            extensions = report.updated.sorted { $0.installedDate > $1.installedDate }
+            if !report.failed.isEmpty {
+                errorMessage = "Could not re-sign: " + report.failed.map(\.name).joined(separator: ", ") + ". See the log for details."
+            }
+        } catch {
+            errorMessage = "Re-signing failed: \(error.localizedDescription)"
+        }
 
+        isResigningAll = false
+        resigningExtensionName = nil
+        logDrawerViewModel?.isStreaming = false
         await verifyAllSignatures()
     }
 
@@ -235,10 +261,16 @@ public final class LibraryViewModel {
         do {
             try await registry.remove(id: ext.id)
 
-            // Remove container .app from disk if present
+            // Unregister from PlugInKit/LaunchServices while the bundle still exists, then delete it.
             let appURL = ext.containerAppURL
+            await SafariAutomationService.shared.unregisterContainer(at: appURL)
             if FileManager.default.fileExists(atPath: appURL.path) {
                 try? FileManager.default.removeItem(at: appURL)
+            }
+
+            // Read from disk, not `extensions`, which can be stale or not yet loaded. No list, no purge.
+            if let keep = try? await registry.loadAll().map(\.containerAppPath) {
+                await Task.detached { Self.purgeStagingCaches(keeping: keep) }.value
             }
 
             self.extensions.removeAll { $0.id == ext.id }
@@ -249,6 +281,35 @@ public final class LibraryViewModel {
             self.errorMessage = "Failed to uninstall extension: \(error.localizedDescription)"
             self.extensionToUninstall = nil
             self.showUninstallConfirmation = false
+        }
+    }
+
+    /// Removes intermediate conversion leftovers in `~/Library/Caches/org.waystation.app`
+    /// (staged sources, generated Xcode projects, downloaded .crx files). These are only needed during
+    /// a conversion; the installed .app lives in Application Support. Anything a remaining extension
+    /// still points at (e.g. a project whose build failed) is kept.
+    /// shortcut: skips items touched in the last hour so an in-progress conversion is not deleted; a
+    /// real lock with DropZoneViewModel would be exact if that ever matters.
+    nonisolated static func purgeStagingCaches(
+        keeping referencedPaths: [String],
+        root: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("org.waystation.app", isDirectory: true),
+        olderThan cutoff: Date = Date().addingTimeInterval(-3600)
+    ) {
+        let fm = FileManager.default
+        // Compare resolved paths: /var vs /private/var (temp dirs) must not make a kept item look unreferenced.
+        let referenced = referencedPaths.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
+
+        for sub in ["staged", "converted", "downloads"] {
+            let dir = root.appendingPathComponent(sub, isDirectory: true)
+            guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { continue }
+            for item in items {
+                let itemPath = item.resolvingSymlinksInPath().path
+                if referenced.contains(where: { $0 == itemPath || $0.hasPrefix(itemPath + "/") }) { continue }
+                let modified = (try? item.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                if modified > cutoff { continue }
+                try? fm.removeItem(at: item)
+            }
         }
     }
 

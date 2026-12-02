@@ -62,7 +62,6 @@ public struct HelpGuideView: View {
             footerBar
         }
         .frame(width: 720, height: 560)
-        .background(.ultraThinMaterial)
     }
 
     // MARK: - Header Bar
@@ -358,7 +357,7 @@ public struct HelpGuideView: View {
             } label: {
                 Label("Launch Safari", systemImage: "safari")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
             .controlSize(.regular)
 
             Spacer()
@@ -366,7 +365,7 @@ public struct HelpGuideView: View {
             Button("Got it, Close") {
                 dismiss()
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .controlSize(.regular)
             .keyboardShortcut(.defaultAction)
         }
@@ -422,7 +421,7 @@ public struct HelpGuideView: View {
                         Text(label)
                             .font(.caption.weight(.medium))
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
                     .controlSize(.small)
                     .padding(.top, 2)
                 }
