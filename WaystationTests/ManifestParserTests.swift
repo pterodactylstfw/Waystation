@@ -68,14 +68,14 @@ final class ManifestParserTests: XCTestCase {
         }
     }
 
-    func testSafariUnsupportedKeysAreWarnings() throws {
+    func testSafariKeyWarnings() throws {
         let result = try parse("""
         {"name": "A", "version": "1", "manifest_version": 3,
          "background": {"service_worker": "bg.js", "type": "module"},
          "content_scripts": [{"matches": ["<all_urls>"], "js": ["a.js"], "world": "MAIN"}]}
         """)
-        XCTAssertEqual(result.warnings.count, 2)
-        XCTAssertTrue(try parse(#"{"name": "A", "version": "1", "manifest_version": 3, "background": {"service_worker": "bg.js"}}"#).isFullyCompatible)
+        XCTAssertTrue(result.isFullyCompatible) // Safari runs module workers and MAIN-world scripts
+        XCTAssertEqual(try parse(#"{"name": "A", "version": "1", "manifest_version": 3, "oauth2": {}}"#).warnings.count, 1)
     }
 
     func testUpdateCheckParsing() {

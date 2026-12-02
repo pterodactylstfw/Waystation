@@ -115,13 +115,8 @@ public struct ManifestParser: Sendable {
     /// Manifest keys Safari ignores or lacks. The extension still converts, but the named feature may not work.
     nonisolated static func safariKeyWarnings(_ json: [String: Any]) -> [String] {
         var warnings: [String] = []
-        if let background = json["background"] as? [String: Any], background["type"] as? String == "module" {
-            warnings.append("The background script is a JavaScript module (\"type\": \"module\"). Safari does not support this key, so the background script may fail to load.")
-        }
-        let scripts = json["content_scripts"] as? [[String: Any]] ?? []
-        if scripts.contains(where: { ($0["world"] as? String)?.uppercased() == "MAIN" }) {
-            warnings.append("A content script asks to run in the page's own JavaScript (\"world\": \"MAIN\"). Safari does not support this key and runs it isolated, so features that change the page's scripts may not work.")
-        }
+        // "background.type": "module" and content_scripts "world": "MAIN" are not warned about: Safari runs both
+        // (module workers since WebKit 247325; MAIN confirmed with Control Panel for YouTube), though the converter still warns.
         let permissions = (json["permissions"] as? [String] ?? []) + (json["optional_permissions"] as? [String] ?? [])
         if json["side_panel"] != nil || permissions.contains("sidePanel") {
             warnings.append("Uses Chrome's side panel, which Safari does not have.")
