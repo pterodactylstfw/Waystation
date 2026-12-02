@@ -6,12 +6,12 @@
 
 **Chrome Web Store extensions → Safari. One click.**
 
-[![Release](https://img.shields.io/badge/release-1.1.2-blue.svg?style=flat-square)](https://github.com/pterodactylstfw/Waystation/releases)
+[![Release](https://img.shields.io/badge/release-1.2.0-blue.svg?style=flat-square)](https://github.com/pterodactylstfw/Waystation/releases)
 [![Platform](https://img.shields.io/badge/platform-macOS%2026.6%2B-blue.svg?style=flat-square)](https://apple.com/macos)
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg?style=flat-square)](https://swift.org)
 [![License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](LICENSE)
 
-[Download (v1.1.2)](https://github.com/pterodactylstfw/Waystation/releases/latest) · [Getting Started](#getting-started) · [Building From Source](#building-from-source)
+[Download (v1.2.0)](https://github.com/pterodactylstfw/Waystation/releases/latest) · [Getting Started](#getting-started) · [Building From Source](#building-from-source)
 
 <br/>
 
