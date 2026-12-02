@@ -7,8 +7,8 @@
 **Chrome Web Store extensions → Safari. One click.**
 
 [![Release](https://img.shields.io/badge/release-1.1.2-blue.svg?style=flat-square)](https://github.com/pterodactylstfw/Waystation/releases)
-[![Platform](https://img.shields.io/badge/platform-macOS%2014.0%2B-blue.svg?style=flat-square)](https://apple.com/macos)
-[![Swift](https://img.shields.io/badge/Swift-6.0-orange.svg?style=flat-square)](https://swift.org)
+[![Platform](https://img.shields.io/badge/platform-macOS%2026.6%2B-blue.svg?style=flat-square)](https://apple.com/macos)
+[![Swift](https://img.shields.io/badge/Swift-5-orange.svg?style=flat-square)](https://swift.org)
 [![License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](LICENSE)
 
 [Download (v1.1.2)](https://github.com/pterodactylstfw/Waystation/releases/latest) · [Getting Started](#getting-started) · [Building From Source](#building-from-source)
@@ -47,7 +47,7 @@ Everything runs locally. No accounts, no telemetry, no data leaving your machine
 
 ### Prerequisites
 
-- **macOS 14.0+** (Sonoma or Sequoia)
+- **macOS 26.6+** (Tahoe)
 - **Xcode** (full install — needed for `safari-web-extension-converter`)
 - **Xcode Command Line Tools**:
   ```bash
@@ -90,6 +90,15 @@ xcodebuild -scheme MyApp -configuration Release -destination 'platform=macOS' bu
 ```
 
 Or open `Waystation.xcodeproj` in Xcode and hit `⌘R`.
+
+### Publishing a release
+
+```bash
+./scripts/release.sh 1.2.0 --dry-run   # tests, Release build and zip only
+./scripts/release.sh 1.2.0             # also bumps the version, commits, tags, pushes and runs `gh release create`
+```
+
+Needs the [GitHub CLI](https://cli.github.com) (`brew install gh && gh auth login`). The zip lands in `dist/`.
 
 ---
 
