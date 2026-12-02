@@ -26,6 +26,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 enum WaystationMain {
     @MainActor
     static func main() {
+        // As the XCTest host, run a bare AppKit loop: the full app would open a window, rewrite the
+        // launchd agent to point at the test build and run Safari/Doctor checks while tests run.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            NSApplication.shared.run()
+            return
+        }
         guard CommandLine.arguments.contains("--headless-resign") else {
             MyApp.main()
             return
