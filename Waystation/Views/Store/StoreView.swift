@@ -90,8 +90,37 @@ struct StoreView: View {
                 }
 
                 // Embedded Web View with injected native "Add to Safari" button
-                StoreWebView(viewModel: viewModel)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ZStack {
+                    StoreWebView(viewModel: viewModel)
+
+                    if viewModel.isOffline || viewModel.loadErrorMessage != nil {
+                        VStack(spacing: 12) {
+                            Image(systemName: viewModel.isOffline ? "wifi.slash" : "exclamationmark.triangle")
+                                .font(.system(size: 40))
+                                .foregroundStyle(.secondary)
+
+                            Text(viewModel.isOffline ? "You're Offline" : "Couldn't Load the Chrome Web Store")
+                                .font(.title3.weight(.semibold))
+
+                            Text(viewModel.isOffline
+                                 ? "No internet connection. The store will reload by itself when you're back online."
+                                 : (viewModel.loadErrorMessage ?? ""))
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: 360)
+
+                            Button("Try Again") {
+                                viewModel.retry()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .padding(.top, 4)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.background)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
             // Live Download Progress HUD overlay during CRX download

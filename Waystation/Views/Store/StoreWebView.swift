@@ -85,7 +85,12 @@ struct StoreWebView: NSViewRepresentable {
                 webView.goForward()
             }
         case .reload:
-            webView.reload()
+            // After a failed load reload() would repeat the old page (or nothing), so load the failed URL again
+            if let url = context.coordinator.failedURL ?? (webView.url == nil ? context.coordinator.lastLoadedURL : nil) {
+                webView.load(URLRequest(url: url))
+            } else {
+                webView.reload()
+            }
         case .stopLoading:
             webView.stopLoading()
         }
@@ -95,6 +100,7 @@ struct StoreWebView: NSViewRepresentable {
         var viewModel: StoreViewModel
         var lastLoadedURL: URL?
         var lastHandledActionId: UUID?
+        var failedURL: URL?
         private var observations: [NSKeyValueObservation] = []
 
         init(viewModel: StoreViewModel) {
@@ -205,6 +211,40 @@ struct StoreWebView: NSViewRepresentable {
                     self?.viewModel.isLoading = view.isLoading
                 }
             })
+        }
+
+        // MARK: - Load failures (offline, DNS, timeouts)
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            failedURL = nil
+            Task { @MainActor in
+                self.viewModel.loadErrorMessage = nil
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            handleLoadError(error)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            handleLoadError(error)
+        }
+
+        // The page's web process was killed (memory pressure, crash): without this the store stays blank
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            webView.reload()
+        }
+
+        private func handleLoadError(_ error: Error) {
+            let nsError = error as NSError
+            // -999: replaced by another navigation. 102: we cancelled it ourselves (external link opened in the browser)
+            if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled { return }
+            if nsError.domain == "WebKitErrorDomain" && nsError.code == 102 { return }
+
+            failedURL = nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL
+            let message = nsError.localizedDescription
+            Task { @MainActor in
+                self.viewModel.loadErrorMessage = message
+            }
         }
 
         private func isInternalStoreOrGoogleHost(_ host: String) -> Bool {

@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Observation
 import WebKit
+import Network
 
 @Observable
 @MainActor
@@ -16,6 +17,11 @@ public final class StoreViewModel: Sendable {
     public var canGoForward: Bool = false
     public var isLoading: Bool = false
     public var estimatedProgress: Double = 0.0
+
+    // Offline / failed-load state, shown over the web view
+    public var isOffline: Bool = false
+    public var loadErrorMessage: String?
+    @ObservationIgnored private let pathMonitor = NWPathMonitor()
 
     // Extension detail detected from current page
     public var activeExtensionDetail: StoreExtensionPayload?
@@ -64,6 +70,26 @@ public final class StoreViewModel: Sendable {
         self.logDrawerViewModel = logDrawerViewModel
         self.onTriggerPipeline = onTriggerPipeline
         self.inputURLString = Self.homeURL.absoluteString
+
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            Task { @MainActor [weak self] in self?.setOnline(online) }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "org.waystation.store.network"))
+    }
+
+    private func setOnline(_ online: Bool) {
+        let wasOffline = isOffline
+        isOffline = !online
+        // Connection is back: reload the page that failed or went stale while offline
+        if online && (wasOffline || loadErrorMessage != nil) {
+            retry()
+        }
+    }
+
+    public func retry() {
+        loadErrorMessage = nil
+        reload()
     }
 
     public func goBack() {

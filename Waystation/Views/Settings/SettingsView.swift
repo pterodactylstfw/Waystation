@@ -119,10 +119,10 @@ public struct SettingsView: View {
                     .padding(.top, 2)
                 }
             } header: {
-                Text("Automatic 7-Day Certificate Renewal")
+                Text("Automatic Re-signing")
                     .font(.headline)
             } footer: {
-                Text("Free Apple IDs sign binaries with a 7-day expiration. When enabled, Waystation automatically refreshes certificates in the background so your extensions never stop working.")
+                Text("Extensions are signed directly with your Apple Development certificate, so there is no 7-day limit. When enabled, Waystation re-signs and verifies them in the background on this interval as a safety net.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

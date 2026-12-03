@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Interactive Help & Safari Setup Guide sheet.
-/// Explains Safari developer settings, the ⌘W persistence rule, and automated 7-day certificate renewals.
+/// Explains Safari developer settings, the ⌘W persistence rule, and automatic background re-signing.
 /// Conforms to modern 2026 macOS Human Interface Guidelines.
 public struct HelpGuideView: View {
     @Environment(\.dismiss) private var dismiss
@@ -12,7 +12,7 @@ public struct HelpGuideView: View {
     public enum GuideSection: String, CaseIterable, Identifiable {
         case setup = "Safari Setup"
         case persistence = "Staying Active (⌘W)"
-        case signing = "7-Day Auto-Renewal"
+        case signing = "Auto Re-sign"
         case tips = "FAQ & Tips"
 
         public var id: String { rawValue }
@@ -277,7 +277,7 @@ public struct HelpGuideView: View {
         }
     }
 
-    // MARK: - Section 3: 7-Day Auto-Renewal
+    // MARK: - Section 3: Auto Re-sign
     private var signingSection: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top, spacing: 14) {
@@ -286,10 +286,10 @@ public struct HelpGuideView: View {
                     .foregroundStyle(.blue)
 
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Automated 7-Day Renewal Engine")
+                    Text("Automatic Re-signing")
                         .font(.headline)
                         .fontWeight(.bold)
-                    Text("Free Apple Developer certificates expire after 7 days. Waystation automates renewals so you never have to think about expiration dates.")
+                    Text("Extensions are signed directly with your Apple Development certificate (no provisioning profile), so they don't expire after 7 days. Only the certificate itself expires, after about a year.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -307,14 +307,14 @@ public struct HelpGuideView: View {
                     icon: "gearshape.arrow.triangle.2.circlepath",
                     color: .purple,
                     title: "Silent Background launchd Agent",
-                    description: "Waystation installs a lightweight native macOS launchd daemon (~/Library/LaunchAgents) that checks certificate health daily."
+                    description: "Waystation installs a lightweight native macOS launchd daemon (~/Library/LaunchAgents) that re-signs your extensions on the interval set in Settings."
                 )
 
                 featureRow(
                     icon: "arrow.clockwise.circle.fill",
                     color: .blue,
-                    title: "Proactive 6-Day Auto Re-sign",
-                    description: "When an extension reaches 6 days of age, the daemon automatically re-signs the bundle with your local identity."
+                    title: "Verified Re-sign",
+                    description: "Each run re-signs every bundle with your local identity and checks the result with codesign. The Library badge shows the signature status."
                 )
 
                 featureRow(
