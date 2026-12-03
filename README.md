@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/a8bf9932-aa1b-42ce-a4b3-53e3e9a865f5
 
 ## What is this?
 
-Apple ships `safari-web-extension-converter` but actually using it means: downloading CRX files by hand, unpacking them, running terminal commands, patching Xcode projects, dealing with code-signing, and re-doing all of it every 7 days when your free dev certificate expires.
+Apple ships `safari-web-extension-converter` but actually using it means: downloading CRX files by hand, unpacking them, running terminal commands, patching Xcode projects, dealing with code-signing, and re-doing the signing every time Safari or macOS gets picky about it.
 
 Waystation wraps that entire workflow into a native Mac app. Browse the Chrome Web Store, click "Add to Safari", done.
 
@@ -33,10 +33,13 @@ Waystation wraps that entire workflow into a native Mac app. Browse the Chrome W
 
 - **Built-in Chrome Web Store browser** — browse and install extensions without leaving the app. A native "Add to Safari" button is injected directly on extension pages.
 - **Drag & drop** — already have a `.crx`, `.zip`, or unpacked extension folder? Drop it in.
-- **Compatibility checks** — manifests are inspected before conversion. You'll know upfront if an extension uses Chrome-only APIs that won't work in Safari.
+- **Compatibility checks** — manifests are inspected before conversion. You'll know upfront if an extension uses Chrome-only APIs (`side_panel`, `oauth2`, …) that won't work in Safari. Manifest V3 `"type": "module"` background workers and `"world": "MAIN"` content scripts are supported.
+- **Automatic updates** — while Waystation is open it checks the Chrome Web Store on launch and every 6 hours and reinstalls newer versions through the same pipeline (turn off in Settings → General). The Library also shows an **Update to vX** button for manual updates.
+- **Open in Xcode** — if a conversion build fails, open the generated project directly to see what went wrong.
 - **Automatic code-signing** — detects your Apple Development certificate from Keychain. Falls back to ad-hoc signing if you don't have one.
-- **7-day auto-renewal** — free Apple dev certs expire weekly. A background `launchd` agent re-signs everything before that happens. You don't have to think about it.
+- **Automatic re-signing** — a background `launchd` agent periodically re-signs every installed extension and verifies the signature with `codesign`, so they keep loading. The Library shows a signature status badge for each one.
 - **Safari persistence helper** — monitors Safari's lifecycle and can help toggle "Allow Unsigned Extensions" without manual steps.
+- **Liquid Glass UI** — native macOS 26 design throughout.
 - **System Doctor** — one-click diagnostic that checks if Xcode CLT, `safari-web-extension-converter`, and Safari developer mode are set up correctly. Offers remediation if not.
 
 Everything runs locally. No accounts, no telemetry, no data leaving your machine.
@@ -114,7 +117,7 @@ Under the hood, Waystation:
 6. Signs both the `.app` and `.appex` bundles with your local identity
 7. Registers the result with macOS LaunchServices so Safari picks it up
 
-The background `launchd` agent (installed to `~/Library/LaunchAgents/`) checks certificate age daily and re-signs before the 7-day expiry.
+Builds are signed directly with your Apple Development certificate (no provisioning profile), so there is no 7-day limit; only the certificate itself expires (about a year). The background `launchd` agent (`org.waystation.autoresign`, installed to `~/Library/LaunchAgents/`) re-signs on the interval set in Settings as a safety net.
 
 ---
 

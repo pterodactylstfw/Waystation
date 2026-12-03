@@ -86,6 +86,15 @@ final class ManifestParserTests: XCTestCase {
         XCTAssertNil(CRXDownloader.parseUpdateCheck("<html>error</html>", installedVersion: "1"))
     }
 
+    func testExtensionsWithUpdatesKeepsOnlyUpdatable() {
+        func ext(_ id: String) -> InstalledExtension {
+            InstalledExtension(id: id, name: id, version: "1.0", bundleIdentifier: "org.waystation.ext.\(id)",
+                               containerAppPath: "/tmp/\(id).app", installedDate: Date(), lastSignedDate: Date(), iconData: nil)
+        }
+        let picked = LibraryViewModel.extensionsWithUpdates([ext("a"), ext("b"), ext("c")], ["c": "2.0", "a": "1.1", "zzz": "9"])
+        XCTAssertEqual(picked.map(\.id), ["a", "c"])
+    }
+
     func testRejectsMissingFile() {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("nope-\(UUID())/manifest.json")
         XCTAssertThrowsError(try ManifestParser().parseAndValidate(manifestURL: url))

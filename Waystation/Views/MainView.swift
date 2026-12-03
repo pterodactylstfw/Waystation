@@ -4,6 +4,7 @@ import SwiftUI
 /// Conforms to AD-1 and integrates Story 1.1, Story 1.4, Story 2.1, and Story 3.1.
 public struct MainView: View {
     @State private var appState = AppState()
+    @State private var showChromeImport = false
 
     public init() {}
 
@@ -52,6 +53,14 @@ public struct MainView: View {
         .toolbar {
             ToolbarItem(placement: .automatic) {
                 Button {
+                    showChromeImport = true
+                } label: {
+                    Label("Import from Chrome", systemImage: "square.and.arrow.down.on.square")
+                }
+                .help("Install the extensions you already use in Google Chrome")
+            }
+            ToolbarItem(placement: .automatic) {
+                Button {
                     appState.showHelpGuide = true
                 } label: {
                     Label("Help & Guide", systemImage: "questionmark.circle")
@@ -61,6 +70,11 @@ public struct MainView: View {
         }
         .sheet(isPresented: $appState.showHelpGuide) {
             HelpGuideView()
+        }
+        .sheet(isPresented: $showChromeImport) {
+            ChromeImportSheet { picked in
+                Task { await appState.installFromChrome(picked) }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .reSignAllRequested)) { _ in
             // ⌘R goes through the Library view model so the list, badges and log drawer update.
@@ -72,6 +86,9 @@ public struct MainView: View {
         .task {
             // Verify developer environment when launching the app
             await appState.checkEnvironment()
+        }
+        .task {
+            await appState.runAutoUpdateLoop()
         }
     }
 }

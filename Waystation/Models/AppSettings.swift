@@ -31,6 +31,7 @@ public final class AppSettings {
         static let customSigningIdentity = "custom_signing_identity"
         static let autoOpenSafariOnInstall = "auto_open_safari_on_install"
         static let autoToggleSafariDevelopOption = "auto_toggle_safari_develop_option"
+        static let autoUpdateExtensions = "auto_update_extensions"
     }
 
     private var launchdSyncTask: Task<Void, Never>?
@@ -73,6 +74,12 @@ public final class AppSettings {
         }
     }
 
+    public var autoUpdateExtensions: Bool {
+        didSet {
+            UserDefaults.standard.set(autoUpdateExtensions, forKey: Keys.autoUpdateExtensions)
+        }
+    }
+
     public init() {
         let savedTheme = UserDefaults.standard.string(forKey: Keys.theme) ?? AppTheme.system.rawValue
         self.theme = AppTheme(rawValue: savedTheme) ?? .system
@@ -82,6 +89,7 @@ public final class AppSettings {
         self.customSigningIdentity = UserDefaults.standard.string(forKey: Keys.customSigningIdentity) ?? ""
         self.autoOpenSafariOnInstall = UserDefaults.standard.object(forKey: Keys.autoOpenSafariOnInstall) as? Bool ?? true
         self.autoToggleSafariDevelopOption = UserDefaults.standard.object(forKey: Keys.autoToggleSafariDevelopOption) as? Bool ?? false
+        self.autoUpdateExtensions = UserDefaults.standard.object(forKey: Keys.autoUpdateExtensions) as? Bool ?? true
     }
 
     private func scheduleLaunchdSync() {

@@ -97,9 +97,47 @@ public final class AppState {
         }
     }
 
+    /// Checks the Web Store on launch and every 6 hours while the app is open. With auto-update on,
+    /// each newer version is reinstalled through the normal pipeline, one at a time.
+    public func runAutoUpdateLoop() async {
+        while !Task.isCancelled {
+            await libraryViewModel.loadExtensions()
+            if AppSettings.shared.autoUpdateExtensions {
+                for ext in LibraryViewModel.extensionsWithUpdates(libraryViewModel.extensions, libraryViewModel.availableUpdates) {
+                    // Never replace a package the user is converting or reviewing in the Drop Zone.
+                    guard !dropZoneViewModel.isConverting, !dropZoneViewModel.showIncompatibilitySheet else { break }
+                    logDrawerViewModel.append(line: "[Updates] Auto-updating '\(ext.name)' to v\(libraryViewModel.availableUpdates[ext.id] ?? "?")")
+                    await libraryViewModel.updateExtension(ext)
+                }
+            }
+            try? await Task.sleep(for: .seconds(6 * 60 * 60))
+        }
+    }
+
     /// Triggers automated pipeline execution from Store tab download (Story 2.3).
     public func triggerConversionPipeline(for crxURL: URL, chromeExtensionID: String? = nil) async {
         selectedTab = .dropZone
         await dropZoneViewModel.handleIngestedFileURL(crxURL, chromeExtensionID: chromeExtensionID)
+    }
+
+    /// Downloads each extension from the Web Store and runs it through the pipeline, one at a time.
+    public func installFromChrome(_ extensions: [ChromeInstalledExtension]) async {
+        for (index, ext) in extensions.enumerated() {
+            // An auto-update may be converting right now; the Drop Zone holds one package at a time.
+            while dropZoneViewModel.isConverting { try? await Task.sleep(for: .seconds(1)) }
+            logDrawerViewModel.append(line: "[Chrome Import] (\(index + 1)/\(extensions.count)) '\(ext.name)' (ID: \(ext.id))")
+            do {
+                let crxURL = try await CRXDownloader.shared.downloadCRX(extensionId: ext.id)
+                await triggerConversionPipeline(for: crxURL, chromeExtensionID: ext.id)
+            } catch {
+                logDrawerViewModel.append(line: "[Chrome Import] Skipped '\(ext.name)': \(error.localizedDescription)")
+            }
+            // The incompatibility sheet waits for the user; continuing would replace its package.
+            if dropZoneViewModel.showIncompatibilitySheet {
+                let left = extensions.count - index - 1
+                if left > 0 { logDrawerViewModel.append(line: "[Chrome Import] Paused: \(left) extension(s) not installed. Run the import again after answering.") }
+                return
+            }
+        }
     }
 }

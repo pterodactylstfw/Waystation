@@ -181,6 +181,11 @@ public final class LibraryViewModel {
         }
     }
 
+    /// Installed extensions that have a newer Web Store version, in Library order.
+    nonisolated static func extensionsWithUpdates(_ extensions: [InstalledExtension], _ updates: [String: String]) -> [InstalledExtension] {
+        extensions.filter { updates[$0.id] != nil }
+    }
+
     /// Downloads the latest .crx for `ext` and reinstalls it through the normal conversion pipeline.
     public func updateExtension(_ ext: InstalledExtension) async {
         guard updatingExtensionID == nil else { return }

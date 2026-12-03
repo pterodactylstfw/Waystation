@@ -66,6 +66,9 @@ public struct SettingsView: View {
 
                 Toggle("Open container app automatically after conversion", isOn: $settings.autoOpenSafariOnInstall)
                     .help("Launches the generated container app once so Safari registers the extension.")
+
+                Toggle("Update extensions automatically from the Chrome Web Store", isOn: $settings.autoUpdateExtensions)
+                    .help("While Waystation is open it checks on launch and every 6 hours, then reinstalls newer versions.")
             } header: {
                 Text("Appearance & Behavior")
                     .font(.headline)
