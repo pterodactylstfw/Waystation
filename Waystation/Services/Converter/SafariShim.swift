@@ -121,9 +121,7 @@ enum SafariShim {
             'runtime.getContexts': none,
             'sessions.getDevices': none, 'sessions.getRecentlyClosed': none,
             'sidePanel.open': () => {
-                const path = manifest.side_panel?.default_path;
-                if (!path) throw new Error('sidePanel is not available in Safari');
-                return api.tabs.create({ url: api.runtime.getURL(path) }).then(() => {});
+                return api.tabs.create({ url: api.runtime.getURL(manifest.side_panel.default_path) }).then(() => {});
             },
             'storage.managed.get': () => ({}),
             'tabCapture.getMediaStreamId': unavailable('tabCapture'),
@@ -133,12 +131,19 @@ enum SafariShim {
             'userScripts.getScripts': none,
         };
 
+        // Chrome writes most values as main_frame, but these two enums as modifyHeaders.
+        const enumValue = (path, key) => /\.(RuleActionType|DomainType)$/.test(path)
+            ? key.toLowerCase().replace(/_(\w)/g, (_, letter) => letter.toUpperCase())
+            : key.toLowerCase();
+
         const stub = (path) => new Proxy(function () {}, {
             get(target, key) {
                 // No "then", or awaiting a stand-in would hang.
                 if (key in target || typeof key !== 'string' || key === 'then') return target[key];
                 const isEnum = /(^|\.)[A-Z]\w*$/.test(path); // chrome.idle.IdleState.ACTIVE
-                return (target[key] = isEnum ? key.toLowerCase() : stub(`${path}.${key}`));
+                // chrome.sessions.MAX_SESSION_RESULTS || 25: a missing number must stay missing.
+                if (!isEnum && /^[A-Z][A-Z0-9_]+$/.test(key)) return undefined;
+                return (target[key] = isEnum ? enumValue(path, key) : stub(`${path}.${key}`));
             },
             apply(target, self, args) {
                 if (/\.(add|remove|has)Listeners?$/.test(path)) return false;
@@ -165,10 +170,39 @@ enum SafariShim {
             }
         };
 
+        // Safari throws on permission names it does not know; Chrome extensions expect "not granted".
+        const answerUnknownPermissions = (permissions) => {
+            if (!permissions || kept.includes(permissions)) return;
+            for (const name of ['contains', 'request', 'remove']) {
+                const original = permissions[name];
+                if (typeof original !== 'function') continue;
+                const ask = async (details) => {
+                    try {
+                        return await original.call(permissions, details);
+                    } catch (error) {
+                        if (/is not a valid permission/.test(error?.message)) return false;
+                        throw error;
+                    }
+                };
+                const value = (details, callback) => {
+                    const result = ask(details);
+                    if (typeof callback !== 'function') return result;
+                    result.then((granted) => callback(granted), () => callback(false));
+                };
+                try {
+                    Object.defineProperty(permissions, name, { value, configurable: true, writable: true });
+                } catch (error) {
+                    console.warn(`Waystation could not adjust permissions.${name}:`, error);
+                }
+            }
+            kept.push(permissions);
+        };
+
         // Gaps inside namespaces Safari does have.
         const partial = {
             action: ['getUserSettings', 'onUserSettingsChanged', 'setBadgeTextColor'],
             cookies: ['onChanged'],
+            declarativeNetRequest: ['DomainType', 'HeaderOperation', 'RequestMethod', 'ResourceType', 'RuleActionType'],
             runtime: ['getContexts', 'onSuspend', 'onSuspendCanceled', 'onUpdateAvailable', 'requestUpdateCheck', 'setUninstallURL'],
             storage: ['managed'],
             tabs: ['group', 'onZoomChange', 'ungroup'],
@@ -178,7 +212,11 @@ enum SafariShim {
 
         const declared = (manifest.permissions ?? [])
             .filter((name) => typeof name === 'string' && /^[a-z][\w.]*$/i.test(name))
-            .map((name) => name.split('.')[0]);
+            .map((name) => name.split('.')[0])
+            // A fake proxy would look connected while traffic still goes out directly.
+            .filter((name) => name !== 'proxy')
+            // Without a default page sidePanel.open() has nothing to show, and the extension's own fallback is better.
+            .filter((name) => name !== 'sidePanel' || manifest.side_panel?.default_path);
         if (manifest.omnibox) declared.push('omnibox');
 
         for (const root of new Set([globalThis.browser, globalThis.chrome])) {
@@ -187,6 +225,7 @@ enum SafariShim {
             for (const [name, keys] of Object.entries(partial)) {
                 for (const key of keys) fill(root[name], key, `${name}.${key}`);
             }
+            answerUnknownPermissions(root.permissions);
         }
     })();
     """#
