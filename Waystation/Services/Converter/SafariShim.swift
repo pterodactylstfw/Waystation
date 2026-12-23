@@ -133,7 +133,9 @@ enum SafariShim {
             'notifications.clear': () => false,
             'notifications.create': async (...args) => {
                 const { title, message } = args.find((arg) => arg && typeof arg === 'object') ?? {};
-                await showOnButton([title, message].filter(Boolean).join(': '));
+                // Some messages carry a stack trace: keep the first line of each part, at tooltip length.
+                const text = [title, message].map((part) => String(part ?? '').trim().split('\n')[0]).filter(Boolean).join(': ');
+                await showOnButton(text.length > 120 ? `${text.slice(0, 119)}…` : text);
                 return typeof args[0] === 'string' ? args[0] : '';
             },
             'notifications.getAll': () => ({}),
@@ -149,7 +151,11 @@ enum SafariShim {
             'tabGroups.query': none,
             'topSites.get': none,
             'tts.getVoices': none,
+            // Failing keeps script managers from reporting a script as installed when it will never run.
+            'userScripts.execute': unavailable('userScripts'),
             'userScripts.getScripts': none,
+            'userScripts.register': unavailable('userScripts'),
+            'userScripts.update': unavailable('userScripts'),
         };
 
         const stub = (path) => new Proxy(function () {}, {
