@@ -91,6 +91,24 @@ enum SafariShim {
         const unavailable = (name) => () => { throw new Error(`${name} is not available in Safari`); };
         const none = () => [];
 
+        // Safari has no extension notifications, so the text goes in the toolbar button's tooltip,
+        // with a short-lived "!" unless the extension already shows a badge of its own.
+        const showOnButton = async (text) => {
+            console.warn('Notification not shown by Safari:', text);
+            const button = api.action ?? api.browserAction;
+            if (!button || !text) return;
+            try {
+                await button.setTitle({ title: text });
+                if (await button.getBadgeText({})) return;
+                await button.setBadgeText({ text: '!' });
+                setTimeout(async () => {
+                    if (await button.getBadgeText({}) === '!') button.setBadgeText({ text: '' });
+                }, 10000);
+            } catch (error) {
+                console.warn('Waystation could not use the toolbar button:', error);
+            }
+        };
+
         // What a stand-in answers. Anything not listed answers undefined.
         const answers = {
             'bookmarks.get': none, 'bookmarks.getChildren': none, 'bookmarks.getRecent': none,
@@ -113,12 +131,15 @@ enum SafariShim {
             'idle.queryState': () => 'active',
             'management.getAll': none,
             'notifications.clear': () => false,
-            'notifications.create': (id) => (typeof id === 'string' ? id : ''),
+            'notifications.create': async (...args) => {
+                const { title, message } = args.find((arg) => arg && typeof arg === 'object') ?? {};
+                await showOnButton([title, message].filter(Boolean).join(': '));
+                return typeof args[0] === 'string' ? args[0] : '';
+            },
             'notifications.getAll': () => ({}),
             'notifications.getPermissionLevel': () => 'denied',
             'offscreen.createDocument': unavailable('offscreen'),
             'offscreen.hasDocument': () => false,
-            'runtime.getContexts': none,
             'sessions.getDevices': none, 'sessions.getRecentlyClosed': none,
             'sidePanel.open': () => {
                 return api.tabs.create({ url: api.runtime.getURL(manifest.side_panel.default_path) }).then(() => {});
@@ -131,11 +152,6 @@ enum SafariShim {
             'userScripts.getScripts': none,
         };
 
-        // Chrome writes most values as main_frame, but these two enums as modifyHeaders.
-        const enumValue = (path, key) => /\.(RuleActionType|DomainType)$/.test(path)
-            ? key.toLowerCase().replace(/_(\w)/g, (_, letter) => letter.toUpperCase())
-            : key.toLowerCase();
-
         const stub = (path) => new Proxy(function () {}, {
             get(target, key) {
                 // No "then", or awaiting a stand-in would hang.
@@ -143,7 +159,7 @@ enum SafariShim {
                 const isEnum = /(^|\.)[A-Z]\w*$/.test(path); // chrome.idle.IdleState.ACTIVE
                 // chrome.sessions.MAX_SESSION_RESULTS || 25: a missing number must stay missing.
                 if (!isEnum && /^[A-Z][A-Z0-9_]+$/.test(key)) return undefined;
-                return (target[key] = isEnum ? enumValue(path, key) : stub(`${path}.${key}`));
+                return (target[key] = isEnum ? key.toLowerCase() : stub(`${path}.${key}`));
             },
             apply(target, self, args) {
                 if (/\.(add|remove|has)Listeners?$/.test(path)) return false;
@@ -159,10 +175,31 @@ enum SafariShim {
         const kept = [];
         Object.defineProperty(globalThis, Symbol.for('waystation.shim'), { value: kept });
 
+        // modifyHeaders -> { MODIFY_HEADERS: 'modifyHeaders' }
+        const constants = (...values) => Object.fromEntries(
+            values.map((value) => [value.replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase(), value]));
+        const enums = {
+            'declarativeNetRequest.DomainType': constants('firstParty', 'thirdParty'),
+            'declarativeNetRequest.HeaderOperation': constants('append', 'set', 'remove'),
+            'declarativeNetRequest.RequestMethod': constants(
+                'connect', 'delete', 'get', 'head', 'options', 'patch', 'post', 'put', 'other'),
+            'declarativeNetRequest.ResourceType': constants(
+                'main_frame', 'sub_frame', 'stylesheet', 'script', 'image', 'font', 'object',
+                'xmlhttprequest', 'ping', 'csp_report', 'media', 'websocket', 'other'),
+            'declarativeNetRequest.RuleActionType': constants(
+                'block', 'redirect', 'allow', 'upgradeScheme', 'modifyHeaders', 'allowAllRequests'),
+            'offscreen.Reason': constants(
+                'TESTING', 'AUDIO_PLAYBACK', 'IFRAME_SCRIPTING', 'DOM_SCRAPING', 'BLOBS', 'DOM_PARSER', 'USER_MEDIA',
+                'DISPLAY_MEDIA', 'WEB_RTC', 'CLIPBOARD', 'LOCAL_STORAGE', 'WORKERS', 'BATTERY_STATUS', 'MATCH_MEDIA', 'GEOLOCATION'),
+            'webRequest.OnBeforeRequestOptions': constants('blocking', 'requestBody', 'extraHeaders'),
+            'webRequest.OnBeforeSendHeadersOptions': constants('requestHeaders', 'blocking', 'extraHeaders'),
+            'webRequest.OnHeadersReceivedOptions': constants('blocking', 'responseHeaders', 'extraHeaders'),
+        };
+
         const fill = (owner, key, path) => {
             try {
                 if (owner && owner[key] === undefined) {
-                    Object.defineProperty(owner, key, { value: stub(path), configurable: true, writable: true });
+                    Object.defineProperty(owner, key, { value: enums[path] ?? stub(path), configurable: true, writable: true });
                     kept.push(owner);
                 }
             } catch (error) {
@@ -198,17 +235,21 @@ enum SafariShim {
             kept.push(permissions);
         };
 
-        // Gaps inside namespaces Safari does have.
+        // Gaps inside namespaces Safari does have. runtime.getContexts and action.getUserSettings are left out:
+        // extensions check for them, and an empty answer hides their own "browser not supported" handling.
         const partial = {
-            action: ['getUserSettings', 'onUserSettingsChanged', 'setBadgeTextColor'],
+            action: ['onUserSettingsChanged', 'setBadgeTextColor'],
             cookies: ['onChanged'],
-            declarativeNetRequest: ['DomainType', 'HeaderOperation', 'RequestMethod', 'ResourceType', 'RuleActionType'],
-            runtime: ['getContexts', 'onSuspend', 'onSuspendCanceled', 'onUpdateAvailable', 'requestUpdateCheck', 'setUninstallURL'],
+            runtime: ['onSuspend', 'onSuspendCanceled', 'onUpdateAvailable', 'requestUpdateCheck', 'setUninstallURL'],
             storage: ['managed'],
             tabs: ['group', 'onZoomChange', 'ungroup'],
             webNavigation: ['onCreatedNavigationTarget', 'onHistoryStateUpdated', 'onReferenceFragmentUpdated', 'onTabReplaced'],
             windows: ['onBoundsChanged'],
         };
+
+        globalThis.requestIdleCallback ??= (callback) =>
+            setTimeout(() => callback({ didTimeout: false, timeRemaining: () => 50 }), 1);
+        globalThis.cancelIdleCallback ??= (id) => clearTimeout(id);
 
         const declared = (manifest.permissions ?? [])
             .filter((name) => typeof name === 'string' && /^[a-z][\w.]*$/i.test(name))
@@ -224,6 +265,10 @@ enum SafariShim {
             for (const name of new Set(declared)) fill(root, name, name);
             for (const [name, keys] of Object.entries(partial)) {
                 for (const key of keys) fill(root[name], key, `${name}.${key}`);
+            }
+            for (const path of Object.keys(enums)) {
+                const [name, key] = path.split('.');
+                fill(root[name], key, path);
             }
             answerUnknownPermissions(root.permissions);
         }

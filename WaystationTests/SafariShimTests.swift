@@ -72,11 +72,14 @@ final class SafariShimTests: XCTestCase {
         context.exceptionHandler = { _, error in XCTFail("JavaScript error: \(error?.toString() ?? "?")") }
         context.evaluateScript("""
         var log = [];
+        var console = { warn() {} };
         var chrome = {
             runtime: { getManifest: () => ({ permissions: ['notifications', 'idle', 'identity', 'declarativeContent', 'privacy', 'proxy', 'sidePanel', 'sessions', 'storage', 'https://a.b/*'] }) },
             storage: { real: true },
             webNavigation: { onCompleted: 'real' },
             declarativeNetRequest: {},
+            webRequest: {},
+            action: { setTitle: async ({ title }) => log.push(title), getBadgeText: async () => '7', setBadgeText: () => log.push('must not run') },
             permissions: { contains({ permissions: [name] }) {
                 if (name === 'downloads') throw new Error("'downloads' is not a valid permission.");
                 if (name === 'broken') throw new Error('other');
@@ -91,18 +94,18 @@ final class SafariShimTests: XCTestCase {
         chrome.privacy.network.webRTCIPHandlingPolicy.set({ value: 'x' });
         new chrome.declarativeContent.PageStateMatcher({});
         chrome.idle.queryState(60, (state) => log.push(state === chrome.idle.IdleState.ACTIVE));
-        chrome.notifications.create('n1', {}).then((id) => log.push(id));
+        chrome.notifications.create('n1', { title: 'Hi', message: 'there' }).then((id) => log.push(id));
         chrome.identity.getAuthToken({}).catch((error) => log.push(error.message));
         chrome.permissions.contains({ permissions: ['downloads'] }).then((v) => log.push('downloads ' + v));
         chrome.permissions.contains({ permissions: ['tabs'] }, (v) => log.push('tabs ' + v));
         chrome.permissions.contains({ permissions: ['broken'] }).catch((error) => log.push(error.message));
         const dnr = chrome.declarativeNetRequest;
-        log.push([dnr.ResourceType.MAIN_FRAME, dnr.RuleActionType.MODIFY_HEADERS].join());
+        log.push([dnr.ResourceType.MAIN_FRAME, dnr.RuleActionType.MODIFY_HEADERS, chrome.webRequest.OnBeforeSendHeadersOptions.EXTRA_HEADERS].join());
         (async () => { await chrome.notifications; log.push('awaited'); })();
         """)
         let log = Set(context.evaluateScript("log.map(String)")?.toArray() as? [String] ?? [])
         XCTAssertEqual(log, ["true", "n1", "identity.getAuthToken is not available in Safari", "awaited",
-                             "downloads false", "tabs true", "other", "main_frame,modifyHeaders"])
-        XCTAssertTrue(context.evaluateScript("chrome.bookmarks === undefined && chrome.proxy === undefined && chrome.sidePanel === undefined && (chrome.sessions.MAX_SESSION_RESULTS || 25) === 25 && chrome.storage.real && chrome.webNavigation.onCompleted === 'real'").toBool())
+                             "downloads false", "tabs true", "other", "main_frame,modifyHeaders,extraHeaders", "Hi: there"])
+        XCTAssertTrue(context.evaluateScript("chrome.bookmarks === undefined && chrome.proxy === undefined && chrome.sidePanel === undefined && chrome.runtime.getContexts === undefined && chrome.action.getUserSettings === undefined && (chrome.sessions.MAX_SESSION_RESULTS || 25) === 25 && chrome.storage.real && chrome.webNavigation.onCompleted === 'real'").toBool())
     }
 }
