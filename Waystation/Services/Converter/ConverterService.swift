@@ -51,6 +51,14 @@ public actor ConverterService {
         onOutputLine?("Target location: \(projectLocationURL.path)")
         onOutputLine?("Bundle Identifier: \(resolvedBundleID)")
 
+        // The extension still converts without the stand-ins, so a failure here is only a warning.
+        do {
+            try SafariShim.install(in: package.stagedDirectoryURL)
+            onOutputLine?("Added stand-ins for Chrome APIs that Safari does not have.")
+        } catch {
+            onOutputLine?("Warning: could not add stand-ins for missing Chrome APIs: \(error.localizedDescription)")
+        }
+
         // 3. Build headless command arguments conforming strictly to AD-3
         let arguments = [
             "safari-web-extension-converter",
