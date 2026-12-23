@@ -88,8 +88,17 @@ enum SafariShim {
         if (!api?.runtime?.getManifest) return;
         const manifest = api.runtime.getManifest();
 
-        const unavailable = (name) => () => { throw new Error(`${name} is not available in Safari`); };
+        const unavailable = (name) => () => {
+            const error = new Error(`${name} is not available in Safari`);
+            error.stack = error.message; // Some extensions show the stack to the user.
+            throw error;
+        };
         const none = () => [];
+
+        // First line only, without stack frames such as "run@webkit-extension://…", at most 150 characters.
+        const readable = (part) => String(part ?? '').trim().split('\n')[0]
+            .replace(/\s*((global|module|eval) code|\S*)@?[\w-]+-extension:\/\/.*/, '');
+        const shorten = (text) => (text.length > 150 ? `${text.slice(0, 149).replace(/\s+\S*$/, '')}…` : text);
 
         // Safari has no extension notifications, so the text goes in the toolbar button's tooltip,
         // with a short-lived "!" unless the extension already shows a badge of its own.
@@ -133,9 +142,7 @@ enum SafariShim {
             'notifications.clear': () => false,
             'notifications.create': async (...args) => {
                 const { title, message } = args.find((arg) => arg && typeof arg === 'object') ?? {};
-                // Some messages carry a stack trace: keep the first line of each part, at tooltip length.
-                const text = [title, message].map((part) => String(part ?? '').trim().split('\n')[0]).filter(Boolean).join(': ');
-                await showOnButton(text.length > 120 ? `${text.slice(0, 119)}…` : text);
+                await showOnButton(shorten([title, message].map(readable).filter(Boolean).join(': ')));
                 return typeof args[0] === 'string' ? args[0] : '';
             },
             'notifications.getAll': () => ({}),

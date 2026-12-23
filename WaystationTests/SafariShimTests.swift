@@ -94,12 +94,13 @@ final class SafariShimTests: XCTestCase {
         chrome.privacy.network.webRTCIPHandlingPolicy.set({ value: 'x' });
         new chrome.declarativeContent.PageStateMatcher({});
         chrome.idle.queryState(60, (state) => log.push(state === chrome.idle.IdleState.ACTIVE));
-        chrome.notifications.create('n1', { title: 'Hi', message: 'there\\n    at foo.js:1' }).then((id) => log.push(id));
+        chrome.notifications.create('n1', { title: 'Hi', message: 'there setup@webkit-extension://53ba/a.js:1:2\\nrun@x' }).then((id) => log.push(id));
         chrome.identity.getAuthToken({}).catch((error) => log.push(error.message));
         chrome.permissions.contains({ permissions: ['downloads'] }).then((v) => log.push('downloads ' + v));
         chrome.permissions.contains({ permissions: ['tabs'] }, (v) => log.push('tabs ' + v));
         chrome.permissions.contains({ permissions: ['broken'] }).catch((error) => log.push(error.message));
-        chrome.userScripts.register([{}]).catch((error) => log.push(error.message));
+        chrome.userScripts.register([{}]).catch((error) => log.push(error.stack));
+        chrome.notifications.create({ title: 'word '.repeat(40) });
         chrome.notifications.create({ title: 'x'.repeat(500) }).then(() => log.push('long ' + log.find((t) => /^x+…$/.test(t)).length));
         const dnr = chrome.declarativeNetRequest;
         log.push([dnr.ResourceType.MAIN_FRAME, dnr.RuleActionType.MODIFY_HEADERS, chrome.webRequest.OnBeforeSendHeadersOptions.EXTRA_HEADERS].join());
@@ -108,7 +109,8 @@ final class SafariShimTests: XCTestCase {
         let log = Set(context.evaluateScript("log.map(String)")?.toArray() as? [String] ?? [])
         XCTAssertEqual(log, ["true", "n1", "identity.getAuthToken is not available in Safari", "awaited",
                              "downloads false", "tabs true", "other", "main_frame,modifyHeaders,extraHeaders", "Hi: there",
-                             "userScripts is not available in Safari", "long 120", String(repeating: "x", count: 119) + "…"])
+                             "userScripts is not available in Safari", "long 150", String(repeating: "x", count: 149) + "…",
+                             String(repeating: "word ", count: 28) + "word…"])
         XCTAssertTrue(context.evaluateScript("chrome.bookmarks === undefined && chrome.proxy === undefined && chrome.sidePanel === undefined && chrome.runtime.getContexts === undefined && chrome.action.getUserSettings === undefined && (chrome.sessions.MAX_SESSION_RESULTS || 25) === 25 && chrome.storage.real && chrome.webNavigation.onCompleted === 'real'").toBool())
     }
 }
