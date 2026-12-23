@@ -77,7 +77,7 @@ public struct IncompatibilityWarningSheet: View {
                     onCancel()
                 }
                 .keyboardShortcut(.cancelAction)
-                .buttonStyle(.glass)
+                .glassButton()
 
                 Spacer()
 
@@ -87,7 +87,7 @@ public struct IncompatibilityWarningSheet: View {
                     Text("Proceed Anyway")
                         .fontWeight(.semibold)
                 }
-                .buttonStyle(.glassProminent)
+                .glassButton(prominent: true)
                 .tint(.orange)
             }
             .padding(.top, 8)

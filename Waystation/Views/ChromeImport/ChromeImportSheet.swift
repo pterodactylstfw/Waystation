@@ -46,14 +46,14 @@ public struct ChromeImportSheet: View {
             HStack(spacing: 12) {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.glass)
+                    .glassButton()
 
                 if let found, !found.isEmpty {
                     let installable = found.filter { !installedIDs.contains($0.id) }.map(\.id)
                     Button(selected.count == installable.count ? "Select None" : "Select All") {
                         selected = selected.count == installable.count ? [] : Set(installable)
                     }
-                    .buttonStyle(.glass)
+                    .glassButton()
                     .disabled(installable.isEmpty)
                 }
 
@@ -65,7 +65,7 @@ public struct ChromeImportSheet: View {
                 } label: {
                     Text(selected.isEmpty ? "Install" : "Install \(selected.count)").fontWeight(.semibold)
                 }
-                .buttonStyle(.glassProminent)
+                .glassButton(prominent: true)
                 .keyboardShortcut(.defaultAction)
                 .disabled(selected.isEmpty)
             }

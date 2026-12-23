@@ -150,7 +150,7 @@ public struct DropZoneView: View {
             } label: {
                 Label("Browse Files...", systemImage: "folder")
             }
-            .buttonStyle(.glass)
+            .glassButton()
             .controlSize(.regular)
             .disabled(viewModel.isProcessing)
 
@@ -267,7 +267,7 @@ public struct DropZoneView: View {
                 } label: {
                     Label("Choose Another", systemImage: "arrow.counterclockwise")
                 }
-                .buttonStyle(.glass)
+                .glassButton()
                 .disabled(viewModel.isConverting)
 
                 Button {
@@ -287,7 +287,7 @@ public struct DropZoneView: View {
                     }
                     .fontWeight(.semibold)
                 }
-                .buttonStyle(.glassProminent)
+                .glassButton(prominent: true)
                 .disabled(viewModel.isConverting)
             }
         }
@@ -350,14 +350,14 @@ public struct DropZoneView: View {
                 } label: {
                     Label("Convert Another", systemImage: "arrow.counterclockwise")
                 }
-                .buttonStyle(.glass)
+                .glassButton()
 
                 Button {
                     NSWorkspace.shared.activateFileViewerSelecting([project.xcodeProjectURL])
                 } label: {
                     Label("Reveal in Finder", systemImage: "folder")
                 }
-                .buttonStyle(.glass)
+                .glassButton()
 
                 if let onGoToLibrary {
                     Button {
@@ -366,7 +366,7 @@ public struct DropZoneView: View {
                     } label: {
                         Label("Go to Library", systemImage: "square.grid.2x2")
                     }
-                    .buttonStyle(.glassProminent)
+                    .glassButton(prominent: true)
                 }
             }
         }

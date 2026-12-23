@@ -63,7 +63,7 @@ struct StoreView: View {
                         .help("Chrome Web Store Home")
                     }
                     .padding(.horizontal, 4)
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .glassSurface(in: .capsule, interactive: true)
 
                     Spacer()
 
@@ -149,7 +149,7 @@ struct StoreView: View {
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 14)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 14, style: .continuous))
+                    .glassSurface(in: .rect(cornerRadius: 14, style: .continuous))
                     .padding(.bottom, 24)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
