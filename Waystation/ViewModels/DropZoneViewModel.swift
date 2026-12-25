@@ -23,6 +23,11 @@ public final class DropZoneViewModel {
     /// The Xcode project the failed conversion left behind, if any, for "Open in Xcode".
     public var failedProjectURL: URL?
 
+    /// A package is being unpacked, reviewed or converted, so a background update must not replace it.
+    public var isBusy: Bool {
+        isProcessing || isConverting || showIncompatibilitySheet || (ingestedPackage != nil && convertedProject == nil)
+    }
+
     public let logDrawerViewModel: LogDrawerViewModel
     private let extractor: ArchiveExtractor
     private let converterService: ConverterService
@@ -54,6 +59,8 @@ public final class DropZoneViewModel {
         guard let firstURL = urls.first else { return }
 
         isProcessing = true
+        // Otherwise, if this one fails to unpack, the previous package would be converted under its ID.
+        ingestedPackage = nil
         errorMessage = nil
         convertedProject = nil
         conversionError = nil
@@ -101,8 +108,14 @@ public final class DropZoneViewModel {
         logDrawerViewModel.append(line: "--- Initiating Conversion Pipeline ---")
 
         do {
+            let suffix = ConverterService.nameSuffix(
+                for: chromeExtensionID ?? ChromeExtensionID.fromManifest(at: package.manifestURL),
+                name: package.name,
+                installed: try await registry.loadAll()
+            )
             let project = try await converterService.convert(
-                package: package
+                package: package,
+                nameSuffix: suffix
             ) { [weak self] line in
                 Task { @MainActor [weak self] in
                     self?.logDrawerViewModel.append(line: line)
@@ -112,7 +125,7 @@ public final class DropZoneViewModel {
 
             // Story 3.1: Register converted extension in the persistent Library
             var iconData: Data?
-            if let bestIconRelPath = package.metadata.icons.values.sorted(by: { $0.count > $1.count }).first {
+            if let bestIconRelPath = package.metadata.icons.max(by: { (Int($0.key) ?? 0) < (Int($1.key) ?? 0) })?.value {
                 let iconURL = package.stagedDirectoryURL.appendingPathComponent(bestIconRelPath)
                 iconData = try? Data(contentsOf: iconURL)
             }

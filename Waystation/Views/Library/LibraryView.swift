@@ -41,6 +41,8 @@ public struct LibraryView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if viewModel.extensions.isEmpty {
                 emptyStateView
+            } else if viewModel.filteredExtensions.isEmpty {
+                ContentUnavailableView.search(text: viewModel.searchText)
             } else {
                 extensionListView
             }
@@ -68,7 +70,7 @@ public struct LibraryView: View {
             }
         } message: {
             if let ext = viewModel.extensionToUninstall {
-                Text("This will delete the container app '\(ext.name).app' from disk and remove it from your installed extensions.")
+                Text("This will delete the container app '\(ext.containerAppURL.lastPathComponent)' from disk and remove it from your installed extensions.")
             }
         }
         .alert(

@@ -288,11 +288,7 @@ public actor SigningManager {
                     throw WaystationError.signingFailed(reason: "Signature did not verify: \(check.statusMessage)")
                 }
 
-                var updated = ext
-                updated.containerAppPath = appURL.path
-                updated.lastSignedDate = Date()
-                try await registry.update(updated)
-                report.updated[index] = updated
+                report.updated[index] = try await registry.markSigned(id: ext.id, containerAppPath: appURL.path, at: Date())
                 report.succeeded.append(ext.name)
             } catch {
                 onOutputLine?("[Signing] Failed to re-sign '\(ext.name)': \(error.localizedDescription)")

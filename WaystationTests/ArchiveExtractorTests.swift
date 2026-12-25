@@ -101,4 +101,16 @@ final class ArchiveExtractorTests: XCTestCase {
             XCTFail("expected an error", file: file, line: line)
         } catch {}
     }
+
+    func testFailedDropForgetsThePreviousPackage() async throws {
+        let model = DropZoneViewModel(extractor: ArchiveExtractor(), logDrawerViewModel: LogDrawerViewModel())
+        await model.handleDroppedURLs([try makeExtensionFolder()])
+        let staged = try XCTUnwrap(model.ingestedPackage).stagedDirectoryURL
+        addTeardownBlock { try? FileManager.default.removeItem(at: staged) }
+        XCTAssertTrue(model.isBusy)
+
+        await model.handleDroppedURLs([FileManager.default.temporaryDirectory.appendingPathComponent("missing-\(UUID()).zip")])
+        XCTAssertNil(model.ingestedPackage)
+        XCTAssertNotNil(model.errorMessage)
+    }
 }

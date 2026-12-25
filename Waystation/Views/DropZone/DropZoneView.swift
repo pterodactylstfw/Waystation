@@ -309,7 +309,7 @@ public struct DropZoneView: View {
             }
 
             VStack(spacing: 6) {
-                Text("Xcode Project Ready")
+                Text("Installed")
                     .font(.title2)
                     .fontWeight(.bold)
 
@@ -326,14 +326,20 @@ public struct DropZoneView: View {
                     .clipShape(Capsule())
             }
 
+            Text("Last step: turn it on in Safari Settings > Extensions. If it is not listed, turn on \"Allow unsigned extensions\" in Safari Settings > Developer.")
+                .font(.callout)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 480)
+
             warningsList(project.sourcePackage.validationResult.warnings)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Generated Xcode Project:")
+                Text("Installed App:")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                Text(project.xcodeProjectURL.path)
+                Text((project.containerAppURL ?? project.xcodeProjectURL).path)
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -353,7 +359,7 @@ public struct DropZoneView: View {
                 .buttonStyle(.glass)
 
                 Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([project.xcodeProjectURL])
+                    NSWorkspace.shared.activateFileViewerSelecting([project.containerAppURL ?? project.xcodeProjectURL])
                 } label: {
                     Label("Reveal in Finder", systemImage: "folder")
                 }

@@ -99,4 +99,15 @@ final class ManifestParserTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("nope-\(UUID())/manifest.json")
         XCTAssertThrowsError(try ManifestParser().parseAndValidate(manifestURL: url))
     }
+
+    func testObjectsInPermissionsDoNotHideTheOthers() throws {
+        let result = try parse(#"{"name": "A", "version": "1", "permissions": ["proxy", {"fileSystem": ["write"]}]}"#)
+        XCTAssertEqual(result.incompatibleAPIs, ["proxy"])
+    }
+
+    func testMessageNamesIgnoreCase() throws {
+        let result = try parse(#"{"name": "__MSG_appName__", "version": "1", "default_locale": "en"}"#,
+                               extra: ["_locales/en/messages.json": #"{"appname": {"message": "Real Name"}}"#])
+        XCTAssertEqual(result.metadata.name, "Real Name")
+    }
 }

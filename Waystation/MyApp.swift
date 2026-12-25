@@ -89,6 +89,9 @@ struct MyApp: App {
         .windowStyle(.automatic)
         .defaultSize(width: 1050, height: 720)
         .commands {
+            // Each window would have its own state and its own auto-update loop over the same extensions.
+            CommandGroup(replacing: .newItem) {}
+
             CommandMenu("Extensions") {
                 Button("Re-sign All Extensions") {
                     NotificationCenter.default.post(name: .reSignAllRequested, object: nil)

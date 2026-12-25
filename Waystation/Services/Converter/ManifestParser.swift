@@ -69,9 +69,9 @@ public struct ManifestParser: Sendable {
         let manifestVersion = json["manifest_version"] as? Int ?? 2
         let rawDescription = json["description"] as? String
         let description = rawDescription.map { resolveI18nString($0, manifestURL: manifestURL, defaultLocale: defaultLocale) }
-        let permissions = json["permissions"] as? [String] ?? []
-        let optionalPermissions = json["optional_permissions"] as? [String] ?? []
-        let hostPermissions = json["host_permissions"] as? [String] ?? []
+        let permissions = Self.strings(json["permissions"])
+        let optionalPermissions = Self.strings(json["optional_permissions"])
+        let hostPermissions = Self.strings(json["host_permissions"])
         let icons = json["icons"] as? [String: String] ?? [:]
 
         let metadata = ManifestMetadata(
@@ -112,12 +112,17 @@ public struct ManifestParser: Sendable {
         return .valid(metadata: metadata)
     }
 
+    /// Chrome allows objects in permission lists (e.g. `{"fileSystem": ["write"]}`); keep the plain names around them.
+    private nonisolated static func strings(_ value: Any?) -> [String] {
+        (value as? [Any] ?? []).compactMap { $0 as? String }
+    }
+
     /// Manifest keys Safari ignores or lacks. The extension still converts, but the named feature may not work.
     nonisolated static func safariKeyWarnings(_ json: [String: Any]) -> [String] {
         var warnings: [String] = []
         // "background.type": "module" and content_scripts "world": "MAIN" are not warned about: Safari runs both
         // (module workers since WebKit 247325; MAIN confirmed with Control Panel for YouTube), though the converter still warns.
-        let permissions = (json["permissions"] as? [String] ?? []) + (json["optional_permissions"] as? [String] ?? [])
+        let permissions = strings(json["permissions"]) + strings(json["optional_permissions"])
         if json["side_panel"] != nil || permissions.contains("sidePanel") {
             warnings.append("Uses Chrome's side panel, which Safari does not have.")
         }
@@ -160,7 +165,8 @@ public struct ManifestParser: Sendable {
             guard FileManager.default.fileExists(atPath: messagesURL.path),
                   let data = try? Data(contentsOf: messagesURL),
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let entry = json[key] as? [String: Any],
+                  // Chrome matches message names without regard to case.
+                  let entry = json.first(where: { $0.key.caseInsensitiveCompare(key) == .orderedSame })?.value as? [String: Any],
                   let message = entry["message"] as? String,
                   !message.trimmingCharacters(in: .whitespaces).isEmpty else {
                 continue

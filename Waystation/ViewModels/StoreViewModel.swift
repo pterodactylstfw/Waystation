@@ -188,7 +188,9 @@ public final class StoreViewModel: Sendable {
 
         self.activeExtensionDetail = try? StoreExtensionPayload(extensionId: extId, title: title, storeURL: url)
         Task {
-            self.installedMatch = await findInstalledExtension(title: title, extId: extId)
+            let match = await findInstalledExtension(title: title, extId: extId)
+            // The user may have opened another extension's page in the meantime.
+            if self.activeExtensionDetail?.extensionId == extId { self.installedMatch = match }
         }
     }
 

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Service orchestrating the transformation of an ingested extension package into an Xcode project
@@ -19,12 +20,14 @@ public actor ConverterService {
     ///   - package: The validated extension package containing staged files.
     ///   - destinationURL: Optional custom destination directory. Defaults to standard caches.
     ///   - bundleIdentifier: Optional custom bundle identifier. If nil, defaults to `org.waystation.ext.<sanitized-name>`.
+    ///   - nameSuffix: Added to the app name and bundle identifier, see `nameSuffix(for:name:installed:)`.
     ///   - onOutputLine: Callback streamed line-by-line from the CLI process for the Log Drawer.
     /// - Returns: A `ConvertedProject` value describing the generated project paths.
     public func convert(
         package: IngestedPackage,
         destinationURL: URL? = nil,
         bundleIdentifier: String? = nil,
+        nameSuffix: String = "",
         onOutputLine: (@Sendable (String) -> Void)? = nil
     ) async throws -> ConvertedProject {
         // 1. Prepare unique output directory inside ~/Library/Caches/org.waystation.app/converted/
@@ -44,8 +47,8 @@ public actor ConverterService {
         }
 
         // 2. Sanitize app name and bundle identifier with matching casing
-        let cleanAppName = sanitizeAppName(package.name)
-        let resolvedBundleID = bundleIdentifier ?? ("org.waystation.ext." + sanitizeBundleID(cleanAppName))
+        let cleanAppName = Self.sanitizeAppName(package.name) + nameSuffix
+        let resolvedBundleID = bundleIdentifier ?? (Self.defaultBundleID(forName: package.name) + nameSuffix)
 
         onOutputLine?("Starting Safari Web Extension conversion for '\(cleanAppName)'...")
         onOutputLine?("Target location: \(projectLocationURL.path)")
@@ -166,7 +169,9 @@ public actor ConverterService {
         for i in 0..<lines.count {
             let line = lines[i]
             guard line.contains("PRODUCT_BUNDLE_IDENTIFIER") else { continue }
-            let id = line.contains(".Extension") ? "\(bundleID).Extension" : bundleID
+            // Only as the last part after the name: an app called "Extension Manager" has ".Extension" in its own ID.
+            let isAppex = line.range(of: #"\.ext\.[^.]+\.Extension"?[;,]"#, options: .regularExpression) != nil
+            let id = isAppex ? "\(bundleID).Extension" : bundleID
             // pbxproj: `PRODUCT_BUNDLE_IDENTIFIER = x;`   xcproj: `"PRODUCT_BUNDLE_IDENTIFIER": "x",`
             lines[i] = line
                 .replacingOccurrences(of: #"PRODUCT_BUNDLE_IDENTIFIER = [^;]+;"#,
@@ -327,16 +332,35 @@ public actor ConverterService {
     }
 
     /// Cleans an app name to ensure safe paths and scheme names.
-    private func sanitizeAppName(_ name: String) -> String {
+    nonisolated static func sanitizeAppName(_ name: String) -> String {
         let cleaned = name.replacingOccurrences(of: " ", with: "")
             .filter { $0.isLetter || $0.isNumber }
         return cleaned.isEmpty ? "ConvertedExtension" : cleaned
     }
 
-    /// Cleans a bundle identifier slug to strictly conform to reverse-DNS requirements.
-    private func sanitizeBundleID(_ name: String) -> String {
-        let alphanumeric = name.lowercased().filter { $0.isLetter || $0.isNumber }
-        return alphanumeric.isEmpty ? "extension" : alphanumeric
+    /// `org.waystation.ext.<slug>`. Bundle identifiers allow only ASCII letters and digits, so a name with
+    /// other letters also gets a short hash; otherwise all Cyrillic or Chinese names would share one slug.
+    nonisolated static func defaultBundleID(forName name: String) -> String {
+        let letters = sanitizeAppName(name).lowercased()
+        let ascii = letters.filter(\.isASCII)
+        guard ascii != letters else { return "org.waystation.ext." + ascii }
+        let hash = SHA256.hash(data: Data(letters.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
+        return "org.waystation.ext." + ascii + hash
+    }
+
+    /// Two Web Store extensions can have the same name. The second one gets part of its ID added, so it does
+    /// not replace the first one's app. An installed extension keeps the name it already has when it updates.
+    nonisolated static func nameSuffix(for chromeID: String?, name: String, installed: [InstalledExtension]) -> String {
+        guard let chromeID else { return "" }
+        let suffix = String(chromeID.prefix(6))
+        if let own = installed.first(where: { $0.id == chromeID }) {
+            return own.bundleIdentifier.hasSuffix(suffix) ? suffix : ""
+        }
+        let bundleID = defaultBundleID(forName: name)
+        // Entries without a Chrome ID are the same extension saved under the old key, and are replaced on purpose.
+        return installed.contains {
+            $0.bundleIdentifier == bundleID && $0.id.range(of: "^[a-p]{32}$", options: .regularExpression) != nil
+        } ? suffix : ""
     }
 
     /// Discovers the actual macOS scheme name from the generated Xcode project.
