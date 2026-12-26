@@ -97,11 +97,11 @@ Or open `Waystation.xcodeproj` in Xcode and hit `⌘R`.
 ### Publishing a release
 
 ```bash
-./scripts/release.sh 1.2.0 --dry-run   # tests, Release build and zip only
+./scripts/release.sh 1.2.0 --dry-run   # tests, Release build and DMG only
 ./scripts/release.sh 1.2.0             # also bumps the version, commits, tags, pushes and runs `gh release create`
 ```
 
-Needs the [GitHub CLI](https://cli.github.com) (`brew install gh && gh auth login`). The zip lands in `dist/`.
+Needs the [GitHub CLI](https://cli.github.com) (`brew install gh && gh auth login`). The DMG lands in `dist/`.
 
 ---
 
