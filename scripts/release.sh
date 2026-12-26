@@ -1,6 +1,6 @@
 #!/bin/bash
 # Publish a GitHub release of Waystation in one step.
-#   ./scripts/release.sh 1.2.0 --dry-run   # test, build and zip only; changes nothing in git or on GitHub
+#   ./scripts/release.sh 1.2.0 --dry-run   # test, build and make the DMG only; changes nothing in git or on GitHub
 #   ./scripts/release.sh 1.2.0             # same, then bump version, commit, tag, push and create the release
 set -euo pipefail
 
@@ -18,7 +18,7 @@ cd "$(dirname "$0")/.."
 PBXPROJ="Waystation.xcodeproj/project.pbxproj"
 SCHEME="MyApp"
 BUILD_DIR="build/release"
-ZIP="dist/Waystation-$TAG.zip"
+DMG="dist/Waystation-$TAG.dmg"
 
 # --- checks: nothing below runs if any of these fail ---
 command -v xcodebuild >/dev/null || die "xcodebuild not found (install Xcode)."
@@ -46,15 +46,15 @@ NOTES="$(mktemp)"
   cat <<'TXT'
 
 ## Install
-1. Download `Waystation-__TAG__.zip`, unzip it and move **Waystation.app** to Applications.
-2. The app is not notarized by Apple, so macOS blocks the first launch. Open it once, then go to
-   **System Settings → Privacy & Security** and click **Open Anyway**.
-   Or in Terminal: `xattr -dr com.apple.quarantine /Applications/Waystation.app`
+1. Download `Waystation-__TAG__.dmg`, open it and drag **Waystation** to Applications.
+2. The app is not notarized by Apple, so macOS blocks the first launch. Paste this in Terminal, then open the app:
+   `xattr -dr com.apple.quarantine /Applications/Waystation.app`
+   Or open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
 TXT
 } | sed "s/__TAG__/$TAG/" > "$NOTES"
 step "Release notes:"; cat "$NOTES"
 
-# --- test, build, zip (version passed as overrides so the source is untouched until the build works) ---
+# --- test, build, package (version passed as overrides so the source is untouched until the build works) ---
 step "Running tests…"
 xcodebuild -project Waystation.xcodeproj -scheme "$SCHEME" -destination 'platform=macOS' test -quiet
 
@@ -67,11 +67,8 @@ APP="$BUILD_DIR/Build/Products/Release/Waystation.app"
 codesign --verify --deep --strict "$APP" || die "Signature check failed for $APP."
 echo "Signed by: $(codesign -dvv "$APP" 2>&1 | grep -m1 '^Authority=' | cut -d= -f2)"
 
-step "Zipping…"
-mkdir -p dist
-rm -f "$ZIP"
-ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
-ls -lh "$ZIP"
+step "Making the DMG…"
+./scripts/make-dmg.sh "$APP" "$DMG"
 
 if [[ $DRY_RUN == 1 ]]; then
   step "Dry run OK. Nothing was committed, tagged, pushed or published."
@@ -93,6 +90,6 @@ git push -q origin main
 git push -q origin "$TAG"
 
 step "Creating GitHub release…"
-gh release create "$TAG" "$ZIP" --title "Waystation $TAG" --notes-file "$NOTES" \
-  || die "Push worked but the release was not created. Retry: gh release create $TAG $ZIP --title \"Waystation $TAG\" --generate-notes"
+gh release create "$TAG" "$DMG" --title "Waystation $TAG" --notes-file "$NOTES" \
+  || die "Push worked but the release was not created. Retry: gh release create $TAG $DMG --title \"Waystation $TAG\" --generate-notes"
 echo; echo "✅ Done: $(gh release view "$TAG" --json url -q .url)"

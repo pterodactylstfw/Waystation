@@ -1,0 +1,30 @@
+IF MACOS BLOCKS WAYSTATION
+
+Waystation is not notarized by Apple, so macOS blocks its first launch.
+First drag Waystation to Applications, then use one of these.
+
+
+OPTION 1: ONE COMMAND
+
+Open Terminal, paste this line and press Return:
+
+xattr -dr com.apple.quarantine /Applications/Waystation.app
+
+Then open Waystation as usual.
+
+The command removes the "downloaded from the internet" mark from Waystation
+only. Without that mark, macOS skips its first-launch check for this app.
+Gatekeeper stays on for everything else. Do this only if you trust the copy
+you downloaded. You need to repeat it for each new version you download.
+
+If macOS says Terminal was prevented from modifying apps, use option 2.
+
+
+OPTION 2: SYSTEM SETTINGS
+
+1. Open Waystation once and click Done, not "Move to Trash".
+2. Go to System Settings > Privacy & Security and scroll down to Security.
+3. Click Open Anyway and confirm.
+
+
+Source code and help: https://github.com/pterodactylstfw/Waystation
