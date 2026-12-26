@@ -92,7 +92,12 @@ public struct ChromeImportSheet: View {
                     if isInstalled {
                         Text("In Library").font(.caption2).foregroundStyle(.green)
                     }
-                    if !ext.incompatibleAPIs.isEmpty {
+                    if let limitation = KnownLimitations.reason(for: ext.id) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .help(limitation)
+                    } else if !ext.incompatibleAPIs.isEmpty {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.caption)
                             .foregroundStyle(.orange)

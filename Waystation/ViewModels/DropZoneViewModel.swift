@@ -14,6 +14,10 @@ public final class DropZoneViewModel {
     // Story 1.3: Incompatibility warning state
     public var showIncompatibilitySheet: Bool = false
     public var pendingIncompatiblePackage: IngestedPackage?
+    /// Why the pending package is known not to work in Safari, when it is on the tested list.
+    public var pendingLimitation: String?
+    /// Web Store ID of the current package, kept while the warning waits for an answer.
+    private(set) var packageExtensionID: String?
 
     // Story 1.5: Converter state
     public var isConverting: Bool = false
@@ -50,7 +54,7 @@ public final class DropZoneViewModel {
     }
 
     /// Processes URLs dropped onto the Drop Zone view.
-    public func handleDroppedURLs(_ urls: [URL]) async {
+    public func handleDroppedURLs(_ urls: [URL], chromeExtensionID: String? = nil) async {
         guard let firstURL = urls.first else { return }
 
         isProcessing = true
@@ -60,12 +64,20 @@ public final class DropZoneViewModel {
 
         do {
             let package = try await extractor.extract(sourceURL: firstURL)
+            let extensionID = chromeExtensionID ?? ChromeExtensionID.fromManifest(at: package.manifestURL)
+            packageExtensionID = extensionID
 
-            switch package.validationResult {
-            case .incompatible:
+            // Already in the Library means the user chose it before; asking again would stall auto-updates.
+            var limitation = KnownLimitations.reason(for: extensionID)
+            if let extensionID, limitation != nil, (try? await registry.find(id: extensionID)) != nil {
+                limitation = nil
+            }
+
+            if limitation != nil || !package.validationResult.incompatibleAPIs.isEmpty {
                 self.pendingIncompatiblePackage = package
+                self.pendingLimitation = limitation
                 self.showIncompatibilitySheet = true
-            case .valid, .warning:
+            } else {
                 self.ingestedPackage = package
             }
         } catch let error as WaystationError {
@@ -81,7 +93,7 @@ public final class DropZoneViewModel {
 
     /// Handles file handed off from the Store tab or external intent, and automatically initiates conversion.
     public func handleIngestedFileURL(_ url: URL, chromeExtensionID: String? = nil) async {
-        await handleDroppedURLs([url])
+        await handleDroppedURLs([url], chromeExtensionID: chromeExtensionID)
         if ingestedPackage != nil && !showIncompatibilitySheet {
             await convertCurrentPackage(chromeExtensionID: chromeExtensionID)
         }
@@ -121,7 +133,7 @@ public final class DropZoneViewModel {
             // Unpacked folders without a manifest `key` have no Chrome ID; they keep the old bundle-slug key.
             let slug = project.bundleIdentifier.replacingOccurrences(of: "org.waystation.ext.", with: "")
             let extId = chromeExtensionID
-                ?? ChromeExtensionID.fromManifest(at: package.manifestURL)
+                ?? packageExtensionID
                 ?? (slug.isEmpty ? UUID().uuidString : slug)
             let installed = InstalledExtension(
                 id: extId,

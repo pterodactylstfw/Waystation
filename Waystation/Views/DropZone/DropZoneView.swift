@@ -63,6 +63,7 @@ public struct DropZoneView: View {
                 IncompatibilityWarningSheet(
                     extensionName: pending.name,
                     incompatibleAPIs: pending.validationResult.incompatibleAPIs,
+                    limitation: viewModel.pendingLimitation,
                     onProceed: {
                         viewModel.proceedWithIncompatible()
                     },
