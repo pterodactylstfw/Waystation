@@ -13,10 +13,6 @@
 
 [Download (v1.3.0)](https://github.com/pterodactylstfw/Waystation/releases/latest) · [Getting Started](#getting-started) · [Building From Source](#building-from-source)
 
-<br/>
-
-https://github.com/user-attachments/assets/a8bf9932-aa1b-42ce-a4b3-53e3e9a865f5
-
 </div>
 
 ---
