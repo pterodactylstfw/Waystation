@@ -74,7 +74,7 @@ final class SafariShimTests: XCTestCase {
         var log = [];
         var console = { warn() {} };
         var chrome = {
-            runtime: { getManifest: () => ({ permissions: ['notifications', 'idle', 'identity', 'declarativeContent', 'privacy', 'proxy', 'sidePanel', 'sessions', 'userScripts', 'storage', 'https://a.b/*'] }) },
+            runtime: { getManifest: () => ({ permissions: ['notifications', 'idle', 'identity', 'declarativeContent', 'privacy', 'proxy', 'sidePanel', 'sessions', 'userScripts', 'storage', 'fontSettings', 'https://a.b/*'] }) },
             storage: { real: true },
             webNavigation: { onCompleted: 'real' },
             declarativeNetRequest: {},
@@ -104,11 +104,13 @@ final class SafariShimTests: XCTestCase {
         chrome.notifications.create({ title: 'x'.repeat(500) }).then(() => log.push('long ' + log.find((t) => /^x+…$/.test(t)).length));
         const dnr = chrome.declarativeNetRequest;
         log.push([dnr.ResourceType.MAIN_FRAME, dnr.RuleActionType.MODIFY_HEADERS, chrome.webRequest.OnBeforeSendHeadersOptions.EXTRA_HEADERS].join());
+        chrome.fontSettings.getFontList((list) => log.push(list.map((font) => font.fontId).join()));
         (async () => { await chrome.notifications; log.push('awaited'); })();
         """)
         let log = Set(context.evaluateScript("log.map(String)")?.toArray() as? [String] ?? [])
         XCTAssertEqual(log, ["true", "n1", "identity.getAuthToken is not available in Safari", "awaited",
                              "downloads false", "tabs true", "other", "main_frame,modifyHeaders,extraHeaders", "Hi: there",
+                             "serif,sans-serif,monospace,cursive,fantasy,system-ui",
                              "userScripts is not available in Safari", "long 150", String(repeating: "x", count: 149) + "…",
                              String(repeating: "word ", count: 28) + "word…"])
         XCTAssertTrue(context.evaluateScript("chrome.bookmarks === undefined && chrome.proxy === undefined && chrome.sidePanel === undefined && chrome.runtime.getContexts === undefined && chrome.action.getUserSettings === undefined && (chrome.sessions.MAX_SESSION_RESULTS || 25) === 25 && chrome.storage.real && chrome.webNavigation.onCompleted === 'real'").toBool())
