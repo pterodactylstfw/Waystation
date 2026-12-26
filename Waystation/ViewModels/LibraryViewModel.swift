@@ -270,7 +270,11 @@ public final class LibraryViewModel {
             let appURL = ext.containerAppURL
             await SafariAutomationService.shared.unregisterContainer(at: appURL)
             if FileManager.default.fileExists(atPath: appURL.path) {
-                try? FileManager.default.removeItem(at: appURL)
+                do {
+                    try FileManager.default.removeItem(at: appURL)
+                } catch {
+                    errorMessage = "'\(ext.name)' was removed from the Library, but its app is still at \(appURL.path): \(error.localizedDescription)"
+                }
             }
 
             // Read from disk, not `extensions`, which can be stale or not yet loaded. No list, no purge.

@@ -52,6 +52,13 @@ public actor ProcessRunner {
         process.standardOutput = outputPipe
         process.standardError = errorPipe
 
+        // Not waitUntilExit(): it can miss an exit that already happened and then block forever.
+        let (exitCodes, exitCode) = AsyncStream<Int32>.makeStream()
+        process.terminationHandler = { finished in
+            exitCode.yield(finished.terminationStatus)
+            exitCode.finish()
+        }
+
         try process.run()
 
         let outHandle = outputPipe.fileHandleForReading
@@ -94,10 +101,14 @@ public actor ProcessRunner {
             return (outStr, errStr)
         }
 
-        process.waitUntilExit()
+        // A separate Task, so cancelling the caller cannot end the wait before the process has exited.
+        let status = await Task {
+            for await code in exitCodes { return code }
+            return Int32(-1)
+        }.value
 
         return ProcessResult(
-            exitCode: process.terminationStatus,
+            exitCode: status,
             standardOutput: stdout.trimmingCharacters(in: .newlines),
             standardError: stderr.trimmingCharacters(in: .newlines)
         )

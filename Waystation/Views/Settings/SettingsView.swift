@@ -209,9 +209,11 @@ public struct SettingsView: View {
 
                     Spacer()
 
-                    Button("Open Safari Settings") {
-                        if let url = URL(string: "x-apple.systempreferences:") {
-                            NSWorkspace.shared.open(url)
+                    Button("Open Safari Developer Settings") {
+                        if isAccessibilityGranted {
+                            Task { await SafariAutomationService.shared.openSafariDeveloperSettings() }
+                        } else {
+                            SafariAutomationService.shared.requestAccessibilityPermission()
                         }
                     }
                     .buttonStyle(.glass)

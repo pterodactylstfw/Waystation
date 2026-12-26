@@ -68,4 +68,26 @@ final class ExtensionRegistryTests: XCTestCase {
             .filter { $0.hasSuffix(".tmp") }
         XCTAssertEqual(leftovers, [])
     }
+
+    func testConcurrentRegistersAreAllKept() async throws {
+        let registry = registry
+        await withTaskGroup(of: Void.self) { group in
+            for i in 0..<30 {
+                let item = ext("e\(i)")
+                group.addTask { try? await registry.register(item) }
+            }
+        }
+        let all = try await registry.loadAll()
+        XCTAssertEqual(all.count, 30)
+    }
+
+    func testMarkSignedKeepsOtherFields() async throws {
+        try await registry.register(ext("a", name: "Updated Meanwhile"))
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        _ = try await registry.markSigned(id: "a", containerAppPath: "/tmp/new.app", at: date)
+        let found = try await registry.find(id: "a")
+        XCTAssertEqual(found?.name, "Updated Meanwhile")
+        XCTAssertEqual(found?.containerAppPath, "/tmp/new.app")
+        XCTAssertEqual(found?.lastSignedDate, date)
+    }
 }

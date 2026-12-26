@@ -97,6 +97,13 @@ public actor LaunchdManager {
             </plist>
             """
 
+            // Reloading restarts the StartInterval countdown, so opening the app daily would postpone the run forever.
+            if (try? String(contentsOf: targetPlistURL, encoding: .utf8)) == plistContent,
+               let loaded = try? await processRunner.run(command: "/bin/launchctl", arguments: ["list", Self.agentLabel]),
+               loaded.isSuccess {
+                return true
+            }
+
             // Perform disk I/O in detached task off cooperative thread pool
             try await Task.detached {
                 let fm = FileManager.default
