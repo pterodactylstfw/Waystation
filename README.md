@@ -6,12 +6,12 @@
 
 **Chrome Web Store extensions → Safari. One click.**
 
-[![Release](https://img.shields.io/badge/release-1.2.0-blue.svg?style=flat-square)](https://github.com/pterodactylstfw/Waystation/releases)
-[![Platform](https://img.shields.io/badge/platform-macOS%2026.6%2B-blue.svg?style=flat-square)](https://apple.com/macos)
+[![Release](https://img.shields.io/badge/release-1.3.0-blue.svg?style=flat-square)](https://github.com/pterodactylstfw/Waystation/releases)
+[![Platform](https://img.shields.io/badge/platform-macOS%2015%2B-blue.svg?style=flat-square)](https://apple.com/macos)
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg?style=flat-square)](https://swift.org)
 [![License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](LICENSE)
 
-[Download (v1.2.0)](https://github.com/pterodactylstfw/Waystation/releases/latest) · [Getting Started](#getting-started) · [Building From Source](#building-from-source)
+[Download (v1.3.0)](https://github.com/pterodactylstfw/Waystation/releases/latest) · [Getting Started](#getting-started) · [Building From Source](#building-from-source)
 
 <br/>
 
@@ -39,10 +39,10 @@ Waystation wraps that entire workflow into a native Mac app. Browse the Chrome W
 - **Automatic code-signing** — detects your Apple Development certificate from Keychain. Falls back to ad-hoc signing if you don't have one.
 - **Automatic re-signing** — a background `launchd` agent periodically re-signs every installed extension and verifies the signature with `codesign`, so they keep loading. The Library shows a signature status badge for each one.
 - **Safari persistence helper** — monitors Safari's lifecycle and can help toggle "Allow Unsigned Extensions" without manual steps.
-- **Liquid Glass UI** — native macOS 26 design throughout.
+- **Liquid Glass UI** — native macOS 26 design throughout, with a frosted look on macOS 15.
 - **System Doctor** — one-click diagnostic that checks if Xcode CLT, `safari-web-extension-converter`, and Safari developer mode are set up correctly. Offers remediation if not.
 
-Everything runs locally. No accounts, no telemetry, no data leaving your machine.
+Conversion and signing run on your Mac. Waystation has no accounts, servers or telemetry of its own. It connects to Google only for the Chrome Web Store, extension downloads and update checks, which send the IDs and versions of your installed extensions.
 
 ---
 
@@ -50,12 +50,27 @@ Everything runs locally. No accounts, no telemetry, no data leaving your machine
 
 ### Prerequisites
 
-- **macOS 26.6+** (Tahoe)
+- **macOS 15 or later** on a Mac with Apple silicon (macOS 15 support is new and not yet tested on a real macOS 15 Mac)
 - **Xcode** (full install — needed for `safari-web-extension-converter`)
 - **Xcode Command Line Tools**:
   ```bash
   xcode-select --install
   ```
+
+### Installing Waystation
+
+1. Download the DMG from the [latest release](https://github.com/pterodactylstfw/Waystation/releases/latest), open it and drag **Waystation** to Applications.
+2. Open it. The app is not notarized by Apple, so macOS blocks the first launch. Click **Done**, not "Move to Trash".
+3. Go to **System Settings → Privacy & Security**, scroll down to Security and click **Open Anyway**. The button is only there for about an hour after you tried to open the app.
+4. Confirm, and enter your password if asked. After that, Waystation opens normally.
+
+To skip steps 2–4, paste this in Terminal before the first launch. It removes the quarantine mark from Waystation only, so do it only if you trust the copy you downloaded:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Waystation.app
+```
+
+If you'd rather not run an app Apple hasn't checked, [build it from source](#building-from-source).
 
 ### Safari Setup (one-time)
 
@@ -97,11 +112,11 @@ Or open `Waystation.xcodeproj` in Xcode and hit `⌘R`.
 ### Publishing a release
 
 ```bash
-./scripts/release.sh 1.2.0 --dry-run   # tests, Release build and zip only
+./scripts/release.sh 1.2.0 --dry-run   # tests, Release build and DMG only
 ./scripts/release.sh 1.2.0             # also bumps the version, commits, tags, pushes and runs `gh release create`
 ```
 
-Needs the [GitHub CLI](https://cli.github.com) (`brew install gh && gh auth login`). The zip lands in `dist/`.
+Needs the [GitHub CLI](https://cli.github.com) (`brew install gh && gh auth login`). The DMG lands in `dist/`.
 
 ---
 
@@ -123,10 +138,11 @@ Builds are signed directly with your Apple Development certificate (no provision
 
 ## 🔒 Security & Privacy
 
-- All conversions and signing happen on your machine — nothing is uploaded anywhere
+- All conversions and signing happen on your machine; your extensions' files are never uploaded
 - Extension archives come directly from Google's official CDN
 - Conversions use Apple's built-in `xcrun safari-web-extension-converter`
-- No analytics, no telemetry, no tracking
+- No analytics, telemetry or tracking by Waystation; the Store tab is Google's own website
+- See [SECURITY.md](SECURITY.md) for what the app touches on your Mac and how to report a vulnerability
 
 ---
 

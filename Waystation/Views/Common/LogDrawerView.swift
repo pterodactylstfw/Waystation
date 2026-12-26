@@ -25,7 +25,7 @@ public struct LogDrawerView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .glassEffect(.regular, in: .rect(cornerRadius: 16, style: .continuous))
+        .glassSurface(in: .rect(cornerRadius: 16, style: .continuous))
         .padding(.horizontal, 10)
         .padding(.bottom, 8)
     }
@@ -72,7 +72,7 @@ public struct LogDrawerView: View {
                     }
                     .font(.system(size: 11))
                 }
-                .buttonStyle(.glass)
+                .glassButton()
                 .controlSize(.small)
                 .tint(viewModel.copiedToast ? .green : nil)
 
@@ -82,7 +82,7 @@ public struct LogDrawerView: View {
                     Image(systemName: "trash")
                         .font(.system(size: 11))
                 }
-                .buttonStyle(.glass)
+                .glassButton()
                 .controlSize(.small)
                 .help("Clear logs")
             }
