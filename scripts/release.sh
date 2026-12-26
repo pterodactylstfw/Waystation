@@ -58,14 +58,17 @@ step "Release notes:"; cat "$NOTES"
 step "Running tests…"
 xcodebuild -project Waystation.xcodeproj -scheme "$SCHEME" -destination 'platform=macOS' test -quiet
 
+# Ad-hoc signed: an Apple Development certificate would put its owner's email in the public download.
+# The cost: macOS forgets the app's Accessibility and Automation permissions on every update.
 step "Building Release…"
 rm -rf "$BUILD_DIR"
 xcodebuild -project Waystation.xcodeproj -scheme "$SCHEME" -configuration Release -destination 'platform=macOS' \
-  -derivedDataPath "$BUILD_DIR" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" build -quiet
+  -derivedDataPath "$BUILD_DIR" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= build -quiet
 APP="$BUILD_DIR/Build/Products/Release/Waystation.app"
 [[ -d "$APP" ]] || die "Build finished but $APP is missing."
 codesign --verify --deep --strict "$APP" || die "Signature check failed for $APP."
-echo "Signed by: $(codesign -dvv "$APP" 2>&1 | grep -m1 '^Authority=' | cut -d= -f2)"
+[[ "$(codesign -dvv "$APP" 2>&1)" == *Signature=adhoc* ]] || die "$APP carries a certificate; expected an ad-hoc signature."
 
 step "Making the DMG…"
 ./scripts/make-dmg.sh "$APP" "$DMG"
