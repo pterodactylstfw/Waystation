@@ -44,7 +44,7 @@ public struct DoctorBannerView: View {
                         }
                         .fontWeight(.medium)
                     }
-                    .buttonStyle(.glassProminent)
+                    .glassButton(prominent: true)
                     .tint(appState.copiedCommandToast ? .green : .orange)
 
                     Button {
@@ -55,7 +55,7 @@ public struct DoctorBannerView: View {
                         Image(systemName: "arrow.clockwise")
                             .help("Re-check system prerequisites")
                     }
-                    .buttonStyle(.glass)
+                    .glassButton()
                     .disabled(appState.isCheckingDoctor)
                 }
             }

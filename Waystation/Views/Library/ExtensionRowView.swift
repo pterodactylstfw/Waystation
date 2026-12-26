@@ -141,7 +141,7 @@ public struct ExtensionRowView: View {
                             Label("Update to v\(updateVersion)", systemImage: "arrow.down.circle")
                         }
                     }
-                    .buttonStyle(.glassProminent)
+                    .glassButton(prominent: true)
                     .controlSize(.large)
                     .disabled(isUpdating)
                     .help("Download v\(updateVersion) from the Chrome Web Store and reinstall")
@@ -152,7 +152,7 @@ public struct ExtensionRowView: View {
                 } label: {
                     Label("Show in Finder", systemImage: "folder")
                 }
-                .buttonStyle(.glass)
+                .glassButton()
                 .controlSize(.large)
                 .help("Reveal container app in Finder")
 
@@ -161,7 +161,7 @@ public struct ExtensionRowView: View {
                 } label: {
                     Label("Uninstall", systemImage: "trash")
                 }
-                .buttonStyle(.glass)
+                .glassButton()
                 .tint(.red)
                 .controlSize(.large)
                 .help("Uninstall extension")
