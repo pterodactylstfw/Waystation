@@ -134,6 +134,9 @@ enum SafariShim {
                 return api.tabs.create({ url, active: false }).then(() => 1);
             },
             'downloads.search': none,
+            // Safari cannot list installed fonts. These CSS families always work.
+            'fontSettings.getFontList': () => ['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui']
+                .map((name) => ({ fontId: name, displayName: name })),
             'history.getVisits': none, 'history.search': none,
             'identity.getAuthToken': unavailable('identity.getAuthToken'),
             'identity.launchWebAuthFlow': unavailable('identity.launchWebAuthFlow'),
