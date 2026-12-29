@@ -26,7 +26,7 @@ Vimium and GoFullPage need Waystation 1.3.0 or later. If you installed them with
 
 ## Does not work
 
-Waystation warns you before installing these from the Store tab, except Bitwarden, which has no warning yet.
+Waystation warns you before installing these from the Store tab. For Bitwarden, the warning comes in the version after 1.3.1.
 
 | Extension | Version | Tested in | What goes wrong |
 |---|---|---|---|
