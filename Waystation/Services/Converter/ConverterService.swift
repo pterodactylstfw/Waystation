@@ -34,6 +34,12 @@ public actor ConverterService {
         onOutputLine?(status == 0
             ? "Registered container app with macOS LaunchServices."
             : "Warning: LaunchServices registration did not finish (\(status.map { "exit code \($0)" } ?? "timed out")). Opening the app once registers it too.")
+        // An update can rename the plug-in inside the app (1.3.1 used another name). PlugInKit then drops the old one
+        // and does not look for the new one by itself, so the extension would vanish from Safari.
+        let plugin = project.containerAppURL.appendingPathComponent("Contents/PlugIns/Extension.appex").path
+        if await processRunner.runQuietly(command: "/usr/bin/pluginkit", arguments: ["-a", plugin], timeout: 20) != 0 {
+            onOutputLine?("Warning: Safari may not show the extension yet. Opening its app once fixes that.")
+        }
         return project
     }
 
