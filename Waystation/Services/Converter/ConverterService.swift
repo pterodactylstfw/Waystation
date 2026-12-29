@@ -290,11 +290,14 @@ public actor ConverterService {
         }
 
         // 3. Stage .app into Application Support/Waystation/Extensions/
+        // Copy next to it first: a full disk or a killed background run must not leave the extension without its app.
+        let incomingURL = extensionsDir.appendingPathComponent(".\(UUID().uuidString).incoming")
+        defer { try? fileManager.removeItem(at: incomingURL) }
+        try fileManager.copyItem(at: sourceAppURL, to: incomingURL)
         if fileManager.fileExists(atPath: destinationAppURL.path) {
-            try? fileManager.removeItem(at: destinationAppURL)
+            try fileManager.removeItem(at: destinationAppURL)
         }
-
-        try fileManager.copyItem(at: sourceAppURL, to: destinationAppURL)
+        try fileManager.moveItem(at: incomingURL, to: destinationAppURL)
         onOutputLine?("[Build] Successfully staged container .app at: \(destinationAppURL.path)")
 
         // 4. Sign both .appex and .app bundles in place using SigningManager

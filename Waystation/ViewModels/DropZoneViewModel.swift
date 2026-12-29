@@ -115,58 +115,27 @@ public final class DropZoneViewModel {
         conversionError = nil
         showConversionErrorAlert = false
         failedProjectURL = nil
-        let startedAt = Date()
+        var startedAt = Date()
         logDrawerViewModel.isStreaming = true
         logDrawerViewModel.append(line: "--- Initiating Conversion Pipeline ---")
 
         do {
-            let suffix = ConverterService.nameSuffix(
-                for: chromeExtensionID ?? ChromeExtensionID.fromManifest(at: package.manifestURL),
-                name: package.name,
-                installed: try await registry.loadAll()
-            )
-            let project = try await converterService.convert(
-                package: package,
-                nameSuffix: suffix
-            ) { [weak self] line in
+            let log: @Sendable (String) -> Void = { [weak self] line in
                 Task { @MainActor [weak self] in
                     self?.logDrawerViewModel.append(line: line)
                 }
             }
-            self.convertedProject = project
-
-            // Story 3.1: Register converted extension in the persistent Library
-            var iconData: Data?
-            if let bestIconRelPath = package.metadata.icons.max(by: { (Int($0.key) ?? 0) < (Int($1.key) ?? 0) })?.value {
-                let iconURL = package.stagedDirectoryURL.appendingPathComponent(bestIconRelPath)
-                iconData = try? Data(contentsOf: iconURL)
-            }
-
-            // Key by Chrome extension ID so two extensions with similar names never share a Library entry.
-            // Unpacked folders without a manifest `key` have no Chrome ID; they keep the old bundle-slug key.
-            let slug = project.bundleIdentifier.replacingOccurrences(of: "org.waystation.ext.", with: "")
-            let extId = chromeExtensionID
-                ?? packageExtensionID
-                ?? (slug.isEmpty ? UUID().uuidString : slug)
-            let installed = InstalledExtension(
-                id: extId,
-                name: package.name,
-                version: package.version,
-                bundleIdentifier: project.bundleIdentifier,
-                containerAppPath: (project.containerAppURL ?? project.xcodeProjectURL).path,
-                installedDate: Date(),
-                lastSignedDate: Date(),
-                iconData: iconData
+            let lock = try await ExtensionLock.acquire(in: registry.appSupportDirectory, onOutputLine: log)
+            defer { lock.release() }
+            startedAt = Date()
+            let project = try await ExtensionInstaller.install(
+                package,
+                chromeExtensionID: chromeExtensionID ?? packageExtensionID,
+                converter: converterService,
+                registry: registry,
+                onOutputLine: log
             )
-            do {
-                try await registry.register(installed)
-            } catch {
-                // The app was built, but without a registry entry the Library cannot show, re-sign or uninstall it.
-                throw WaystationError.registryError(
-                    reason: "'\(installed.name)' was built at \(installed.containerAppPath) but could not be saved to the Library: \(error.localizedDescription)"
-                )
-            }
-            logDrawerViewModel.append(line: "[Library] Registered '\(installed.name)' in persistent extension registry.")
+            self.convertedProject = project
 
             // Launching the container app once makes Safari list the extension.
             if AppSettings.shared.autoOpenSafariOnInstall, let appURL = project.containerAppURL {

@@ -258,6 +258,8 @@ public actor SigningManager {
         onProgress: (@Sendable (Int, Int, String) -> Void)? = nil,
         onOutputLine: (@Sendable (String) -> Void)? = nil
     ) async throws -> ReSignReport {
+        let lock = try await ExtensionLock.acquire(in: registry.appSupportDirectory, onOutputLine: onOutputLine)
+        defer { lock.release() }
         var report = ReSignReport()
         let extensions = try await registry.loadAll()
         report.updated = extensions
