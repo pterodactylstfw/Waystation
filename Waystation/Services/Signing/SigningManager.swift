@@ -274,7 +274,7 @@ public actor SigningManager {
 
             guard let appURL = resolveAppBundle(for: ext) else {
                 let reason = ext.containerAppURL.pathExtension == "xcodeproj"
-                    ? "No built .app found. Build the project in Xcode first."
+                    ? "It was never built. Install the extension again."
                     : "Container app not found at \(ext.containerAppPath)."
                 onOutputLine?("[Signing] Skipped '\(ext.name)': \(reason)")
                 report.failed.append((ext.name, reason))

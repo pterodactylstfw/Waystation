@@ -74,11 +74,6 @@ public struct DropZoneView: View {
             }
         }
         .alert("Conversion Failed", isPresented: $viewModel.showConversionErrorAlert) {
-            if let projectURL = viewModel.failedProjectURL {
-                Button("Open in Xcode") {
-                    NSWorkspace.shared.open(projectURL)
-                }
-            }
             Button("Report a Problem…") {
                 NotificationCenter.default.post(name: .reportProblem, object: nil)
             }
@@ -343,7 +338,7 @@ public struct DropZoneView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                Text((project.containerAppURL ?? project.xcodeProjectURL).path)
+                Text(project.containerAppURL.path)
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -363,7 +358,7 @@ public struct DropZoneView: View {
                 .glassButton()
 
                 Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([project.containerAppURL ?? project.xcodeProjectURL])
+                    NSWorkspace.shared.activateFileViewerSelecting([project.containerAppURL])
                 } label: {
                     Label("Reveal in Finder", systemImage: "folder")
                 }

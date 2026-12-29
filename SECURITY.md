@@ -14,9 +14,9 @@ Only the [latest release](https://github.com/pterodactylstfw/Waystation/releases
 
 ## What Waystation does on your Mac
 
-Waystation is not sandboxed and runs with your user account's permissions. It needs that to run Xcode's tools. It never runs `sudo` itself; if Xcode isn't selected, System Doctor can suggest a `sudo xcode-select` command for you to run.
+Waystation is not sandboxed and runs with your user account's permissions. It needs that to sign and install extensions. It never runs `sudo`.
 
-**It runs** Apple's own command-line tools: `safari-web-extension-converter`, `xcodebuild`, `codesign`, and the tools that register extensions with Safari.
+**It runs** macOS's own command-line tools: `codesign`, and the tools that register extensions with Safari.
 
 **It writes to:**
 

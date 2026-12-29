@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Main container view coordinating the 3-tab layout, Doctor environment banner, and live log drawer.
+/// Main container view coordinating the 3-tab layout and live log drawer.
 /// Conforms to AD-1 and integrates Story 1.1, Story 1.4, Story 2.1, and Story 3.1.
 public struct MainView: View {
     @State private var appState = AppState()
@@ -13,7 +13,6 @@ public struct MainView: View {
             LiquidAmbientBackground()
 
             VStack(spacing: 0) {
-                DoctorBannerView(appState: appState)
                 ReleaseBannerView(appState: appState)
 
                 TabView(selection: $appState.selectedTab) {
@@ -109,10 +108,6 @@ public struct MainView: View {
         }
         .task {
             await appState.showFirstStepsIfNew()
-        }
-        .task {
-            // Verify developer environment when launching the app
-            await appState.checkEnvironment()
         }
         .task {
             await appState.runAutoUpdateLoop()
