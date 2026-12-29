@@ -25,6 +25,8 @@ public final class LibraryViewModel {
 
     // Web Store updates: extension ID -> newer version available on the Chrome Web Store.
     public var availableUpdates: [String: String] = [:]
+    /// How many extensions the last check got no answer for.
+    public private(set) var failedUpdateChecks = 0
     public var updatingExtensionID: String?
     /// Hands a downloaded .crx to the conversion pipeline (wired by AppState, same path as Store installs).
     public var onReinstall: (@MainActor (URL, String) async -> Void)?
@@ -166,16 +168,22 @@ public final class LibraryViewModel {
     /// Entries without one (unpacked folders with no manifest `key`) are skipped.
     public func checkForUpdates() async {
         var found: [String: String] = [:]
-        for ext in extensions where ext.id.range(of: "^[a-z]{32}$", options: .regularExpression) != nil {
+        var failed = 0
+        let checkable = extensions.filter { $0.id.range(of: "^[a-z]{32}$", options: .regularExpression) != nil }
+        for ext in checkable {
             do {
                 if let newer = try await CRXDownloader.shared.latestVersion(extensionId: ext.id, installedVersion: ext.version) {
                     found[ext.id] = newer
                 }
             } catch {
+                failed += 1
                 logDrawerViewModel?.append(line: "[Updates] Could not check '\(ext.name)': \(error.localizedDescription)")
             }
         }
         availableUpdates = found
+        failedUpdateChecks = failed
+        // Offline, every check fails and nothing was learned.
+        if failed == 0 || failed < checkable.count { AppSettings.shared.lastExtensionCheck = Date() }
         if !found.isEmpty {
             logDrawerViewModel?.append(line: "[Updates] \(found.count) update(s) available on the Chrome Web Store.")
         }
@@ -295,6 +303,29 @@ public final class LibraryViewModel {
         }
     }
 
+    nonisolated static var cacheDirectory: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("org.waystation.app", isDirectory: true)
+    }
+
+    /// The only cache folders `purgeStagingCaches` cleans, so the size shown in Settings counts nothing else.
+    nonisolated static func stagingFolders(in root: URL = cacheDirectory) -> [URL] {
+        ["staged", "converted", "downloads"].map { root.appendingPathComponent($0, isDirectory: true) }
+    }
+
+    /// Space on disk used by everything inside `folders`. Folders that do not exist count as empty.
+    nonisolated static func diskUsage(of folders: [URL]) -> Int64 {
+        let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey]
+        var total: Int64 = 0
+        for folder in folders {
+            guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys)) else { continue }
+            for case let file as URL in files {
+                total += Int64((try? file.resourceValues(forKeys: keys))?.totalFileAllocatedSize ?? 0)
+            }
+        }
+        return total
+    }
+
     /// Removes intermediate conversion leftovers in `~/Library/Caches/org.waystation.app`
     /// (staged sources, generated Xcode projects, downloaded .crx files). These are only needed during
     /// a conversion; the installed .app lives in Application Support. Anything a remaining extension
@@ -303,16 +334,14 @@ public final class LibraryViewModel {
     /// real lock with DropZoneViewModel would be exact if that ever matters.
     nonisolated static func purgeStagingCaches(
         keeping referencedPaths: [String],
-        root: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("org.waystation.app", isDirectory: true),
+        root: URL = cacheDirectory,
         olderThan cutoff: Date = Date().addingTimeInterval(-3600)
     ) {
         let fm = FileManager.default
         // Compare resolved paths: /var vs /private/var (temp dirs) must not make a kept item look unreferenced.
         let referenced = referencedPaths.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
 
-        for sub in ["staged", "converted", "downloads"] {
-            let dir = root.appendingPathComponent(sub, isDirectory: true)
+        for dir in stagingFolders(in: root) {
             guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { continue }
             for item in items {
                 let itemPath = item.resolvingSymlinksInPath().path

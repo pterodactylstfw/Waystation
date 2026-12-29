@@ -27,4 +27,14 @@ final class UninstallCleanupTests: XCTestCase {
         XCTAssertTrue(exists("converted/kept"), "still referenced by an installed extension")
         XCTAssertTrue(exists("staged/fresh"), "may belong to a conversion in progress")
     }
+
+    func testDiskUsageCountsNestedFilesAndIgnoresMissingFolders() throws {
+        let root = try makeTempDir(self)
+        XCTAssertEqual(LibraryViewModel.diskUsage(of: LibraryViewModel.stagingFolders(in: root)), 0)
+
+        try writeFiles(["staged/a/big.js": String(repeating: "x", count: 100_000), "other/big.js": "not counted"], in: root)
+        let size = LibraryViewModel.diskUsage(of: LibraryViewModel.stagingFolders(in: root))
+        XCTAssertGreaterThanOrEqual(size, 100_000)
+        XCTAssertEqual(size, LibraryViewModel.diskUsage(of: [root.appendingPathComponent("staged")]))
+    }
 }

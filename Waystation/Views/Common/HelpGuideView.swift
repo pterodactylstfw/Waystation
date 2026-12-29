@@ -5,9 +5,11 @@ import SwiftUI
 /// Conforms to modern 2026 macOS Human Interface Guidelines.
 public struct HelpGuideView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedSection: GuideSection = .setup
+    @State private var selectedSection: GuideSection
 
-    public init() {}
+    public init(section: GuideSection = .setup) {
+        _selectedSection = State(initialValue: section)
+    }
 
     public enum GuideSection: String, CaseIterable, Identifiable {
         case setup = "Safari Setup"
@@ -260,7 +262,7 @@ public struct HelpGuideView: View {
                         KeyCapView("⌘ W")
                     }
 
-                    Text("Closes windows while Safari stays active in the background. Your extensions remain enabled indefinitely with 0% CPU overhead.")
+                    Text("Closes windows while Safari stays active in the background. Your extensions stay on, even after your Mac sleeps.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -274,6 +276,13 @@ public struct HelpGuideView: View {
                         .stroke(Color.green.opacity(0.25), lineWidth: 1)
                 )
             }
+
+            featureRow(
+                icon: "cursorarrow.click",
+                color: .blue,
+                title: "Let Waystation turn it back on (experimental)",
+                description: "In Settings > Safari, Waystation can tick 'Allow unsigned extensions' for you when you launch Safari from there. It clicks through Safari's settings, so it needs the Accessibility permission, and Safari still asks for your password or Touch ID."
+            )
         }
     }
 
@@ -337,7 +346,7 @@ public struct HelpGuideView: View {
 
             faqCard(
                 question: "Where are converted extensions stored?",
-                answer: "Inside '~/Library/Application Support/Waystation/Extensions/'. They run as native macOS container apps signed with your Mac's development identity."
+                answer: "Inside '~/Library/Application Support/Waystation/Extensions/'. Each one is a small macOS app, signed on your Mac, that holds the extension for Safari."
             )
 
             faqCard(

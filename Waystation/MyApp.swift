@@ -83,6 +83,8 @@ enum WaystationMain {
 struct MyApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @State private var settings = AppSettings.shared
+    /// Owned here because the Settings window needs it too.
+    @State private var appState = AppState()
 
     init() {
         if let icon = NSImage(named: "AppIcon")
@@ -93,7 +95,7 @@ struct MyApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainView()
+            MainView(appState: appState)
                 .preferredColorScheme(settings.theme.colorScheme)
                 .task {
                     // Keep the background launch agents' path synced if app was moved or settings enabled
@@ -139,7 +141,7 @@ struct MyApp: App {
         }
 
         Settings {
-            SettingsView()
+            SettingsView(appState: appState)
                 .preferredColorScheme(settings.theme.colorScheme)
         }
     }
