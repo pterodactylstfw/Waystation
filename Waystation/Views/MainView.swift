@@ -68,9 +68,20 @@ public struct MainView: View {
                 }
                 .help("Open Safari Setup & Persistence Guide (⌘/)")
             }
+            ToolbarItem(placement: .automatic) {
+                Button {
+                    appState.reportProblem()
+                } label: {
+                    Label("Report a Problem", systemImage: "exclamationmark.bubble")
+                }
+                .help("Report a problem on GitHub")
+            }
         }
         .sheet(isPresented: $appState.showHelpGuide) {
             HelpGuideView()
+        }
+        .sheet(item: $appState.problemReport) { report in
+            ProblemReportSheet(report: report)
         }
         .sheet(isPresented: $showChromeImport) {
             ChromeImportSheet { picked in
@@ -83,6 +94,9 @@ public struct MainView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .showHelpGuide)) { _ in
             appState.showHelpGuide = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .reportProblem)) { note in
+            appState.reportProblem(about: note.object as? InstalledExtension)
         }
         .task {
             // Verify developer environment when launching the app

@@ -104,6 +104,10 @@ struct MyApp: App {
                     NotificationCenter.default.post(name: .showHelpGuide, object: nil)
                 }
                 .keyboardShortcut("/", modifiers: [.command])
+
+                Button("Report a Problem…") {
+                    NotificationCenter.default.post(name: .reportProblem, object: nil)
+                }
             }
         }
 

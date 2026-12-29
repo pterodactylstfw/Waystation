@@ -36,6 +36,7 @@ Waystation wraps that entire workflow into a native Mac app. Browse the Chrome W
 - **Compatibility checks** — manifests are inspected before conversion. You'll know upfront if an extension uses Chrome-only APIs (`side_panel`, `oauth2`, …) that won't work in Safari. Manifest V3 `"type": "module"` background workers and `"world": "MAIN"` content scripts are supported.
 - **Automatic updates** — while Waystation is open it checks the Chrome Web Store on launch and every 6 hours and reinstalls newer versions through the same pipeline (turn off in Settings → General). The Library also shows an **Update to vX** button for manual updates.
 - **New version notice** — Waystation tells you when a newer Waystation is out and links to the download.
+- **Report a problem** — opens a GitHub issue with the extension, versions and log filled in. Your name, email and paths are removed, and you edit the text before anything is sent.
 - **Open in Xcode** — if a conversion build fails, open the generated project directly to see what went wrong.
 - **Automatic code-signing** — detects your Apple Development certificate from Keychain. Falls back to ad-hoc signing if you don't have one.
 - **Automatic re-signing** — a background `launchd` agent periodically re-signs every installed extension and verifies the signature with `codesign`, so they keep loading. The Library shows a signature status badge for each one.

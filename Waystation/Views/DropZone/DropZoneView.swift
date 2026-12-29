@@ -79,6 +79,9 @@ public struct DropZoneView: View {
                     NSWorkspace.shared.open(projectURL)
                 }
             }
+            Button("Report a Problem…") {
+                NotificationCenter.default.post(name: .reportProblem, object: nil)
+            }
             Button("OK", role: .cancel) {}
         } message: {
             if let err = viewModel.conversionError {

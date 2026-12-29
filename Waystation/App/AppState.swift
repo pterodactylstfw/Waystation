@@ -21,6 +21,8 @@ public enum AppTab: String, CaseIterable, Identifiable {
 public extension Notification.Name {
     static let showHelpGuide = Notification.Name("WaystationShowHelpGuide")
     static let reSignAllRequested = Notification.Name("WaystationReSignAllRequested")
+    /// Opens the problem report. The object is the `InstalledExtension` it is about, or nil for the Drop Zone's package.
+    static let reportProblem = Notification.Name("WaystationReportProblem")
 }
 
 /// Central application state coordinator conforming to AD-1.
@@ -33,6 +35,7 @@ public final class AppState {
     public var isCheckingDoctor: Bool = false
     public var copiedCommandToast: Bool = false
     public var showHelpGuide: Bool = false
+    public var problemReport: ProblemReport?
     /// Version of a newer Waystation release, unless the user chose to skip it.
     public var newWaystationVersion: String?
 
@@ -120,6 +123,20 @@ public final class AppState {
     public func dismissNewVersion() {
         UserDefaults.standard.set(newWaystationVersion, forKey: Self.skippedVersionKey)
         newWaystationVersion = nil
+    }
+
+    /// Prepares a report about `ext`, or about whatever is in the Drop Zone.
+    public func reportProblem(about ext: InstalledExtension? = nil) {
+        let package = ext == nil ? dropZoneViewModel.ingestedPackage : nil
+        problemReport = ProblemReport(
+            extensionName: ext?.name ?? package?.name,
+            extensionVersion: ext?.version ?? package?.version,
+            extensionID: ext?.id ?? (package == nil ? nil : dropZoneViewModel.packageExtensionID),
+            error: ext == nil ? dropZoneViewModel.conversionError?.localizedDescription ?? dropZoneViewModel.errorMessage : nil,
+            log: logDrawerViewModel.entries.map(\.text),
+            environment: ProblemReport.currentEnvironment,
+            redactor: .current
+        )
     }
 
     /// Copies remediation command to macOS pasteboard as required by Story 1.1.
