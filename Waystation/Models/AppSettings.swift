@@ -32,6 +32,9 @@ public final class AppSettings {
         static let autoOpenSafariOnInstall = "auto_open_safari_on_install"
         static let autoToggleSafariDevelopOption = "auto_toggle_safari_develop_option"
         static let autoUpdateExtensions = "auto_update_extensions"
+        static let notifyNewVersions = "notify_new_versions"
+        static let lastExtensionCheck = "last_extension_check"
+        static let lastReleaseCheck = "last_release_check"
     }
 
     private var launchdSyncTask: Task<Void, Never>?
@@ -81,6 +84,21 @@ public final class AppSettings {
         }
     }
 
+    /// Shows the banner when GitHub has a newer Waystation. Off also stops the automatic check.
+    public var notifyNewVersions: Bool {
+        didSet { UserDefaults.standard.set(notifyNewVersions, forKey: Keys.notifyNewVersions) }
+    }
+
+    /// When the Chrome Web Store last answered, for the open app or for a background run.
+    public var lastExtensionCheck: Date? {
+        didSet { UserDefaults.standard.set(lastExtensionCheck, forKey: Keys.lastExtensionCheck) }
+    }
+
+    /// When GitHub last answered about new Waystation versions.
+    public var lastReleaseCheck: Date? {
+        didSet { UserDefaults.standard.set(lastReleaseCheck, forKey: Keys.lastReleaseCheck) }
+    }
+
     public init() {
         let savedTheme = UserDefaults.standard.string(forKey: Keys.theme) ?? AppTheme.system.rawValue
         self.theme = AppTheme(rawValue: savedTheme) ?? .system
@@ -91,6 +109,9 @@ public final class AppSettings {
         self.autoOpenSafariOnInstall = UserDefaults.standard.object(forKey: Keys.autoOpenSafariOnInstall) as? Bool ?? true
         self.autoToggleSafariDevelopOption = UserDefaults.standard.object(forKey: Keys.autoToggleSafariDevelopOption) as? Bool ?? false
         self.autoUpdateExtensions = UserDefaults.standard.object(forKey: Keys.autoUpdateExtensions) as? Bool ?? true
+        self.notifyNewVersions = UserDefaults.standard.object(forKey: Keys.notifyNewVersions) as? Bool ?? true
+        self.lastExtensionCheck = UserDefaults.standard.object(forKey: Keys.lastExtensionCheck) as? Date
+        self.lastReleaseCheck = UserDefaults.standard.object(forKey: Keys.lastReleaseCheck) as? Date
     }
 
     private func scheduleLaunchdSync() {
