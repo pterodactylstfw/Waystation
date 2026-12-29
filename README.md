@@ -6,12 +6,12 @@
 
 **Chrome Web Store extensions → Safari. One click.**
 
-[![Release](https://img.shields.io/badge/release-1.4.0-blue.svg?style=flat-square)](https://github.com/pterodactylstfw/Waystation/releases)
+[![Release](https://img.shields.io/badge/release-1.4.1-blue.svg?style=flat-square)](https://github.com/pterodactylstfw/Waystation/releases)
 [![Platform](https://img.shields.io/badge/platform-macOS%2015%2B-blue.svg?style=flat-square)](https://apple.com/macos)
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg?style=flat-square)](https://swift.org)
 [![License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](LICENSE)
 
-[Download (v1.4.0)](https://github.com/pterodactylstfw/Waystation/releases/latest) · [Getting Started](#getting-started) · [Which extensions work](COMPATIBILITY.md) · [Building From Source](#building-from-source)
+[Download (v1.4.1)](https://github.com/pterodactylstfw/Waystation/releases/latest) · [Getting Started](#getting-started) · [Which extensions work](COMPATIBILITY.md) · [Building From Source](#building-from-source)
 
 <br/>
 
@@ -44,7 +44,7 @@ Waystation wraps that entire workflow into a native Mac app. Browse the Chrome W
 - **Safari persistence helper** — monitors Safari's lifecycle and can help toggle "Allow Unsigned Extensions" without manual steps.
 - **Liquid Glass UI** — native macOS 26 design throughout, with a frosted look on macOS 15.
 
-Conversion and signing run on your Mac. Waystation has no accounts, servers or telemetry of its own. It connects to Google only for the Chrome Web Store, extension downloads and update checks, which send the IDs and versions of your installed extensions. It also asks GitHub, on launch and every 6 hours while open, whether a newer Waystation exists; that request sends nothing about your extensions.
+Conversion and signing run on your Mac. Waystation has no accounts, servers or telemetry of its own. It connects to Google only for the Chrome Web Store, extension downloads and update checks, which send the IDs and versions of your installed extensions. It also asks GitHub, on launch and every 6 hours while open, whether a newer Waystation exists; that request sends nothing about your extensions, and you can turn it off in Settings → Updates.
 
 ---
 

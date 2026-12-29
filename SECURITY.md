@@ -32,7 +32,7 @@ Waystation is not sandboxed and runs with your user account's permissions. It ne
 
 **It connects to Google.** The Store tab is the real Chrome Web Store website. Downloads and update checks go to `clients2.google.com`, and update checks send the ID and version of each installed Web Store extension. Waystation has no server and no telemetry of its own.
 
-**It connects to GitHub** (`api.github.com`) on launch and every 6 hours while open, to see whether a newer Waystation release exists. It never downloads or installs one by itself.
+**It connects to GitHub** (`api.github.com`) on launch and every 6 hours while open, to see whether a newer Waystation release exists. You can turn this off in Settings → Updates. It never downloads or installs one by itself.
 
 ## Known limits
 
