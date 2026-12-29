@@ -28,6 +28,8 @@ enum BackgroundUpdater {
                 log("[Updates] Waystation is open and does the updates itself.")
                 break
             }
+            // Someone who moved the app to the Trash must not get it back overnight. The Library still offers the update.
+            guard ext.existsOnDisk else { continue }
             do {
                 guard let version = try await latestVersion(ext) else { continue }
                 let lock = try await ExtensionLock.acquire(in: registry.appSupportDirectory, onOutputLine: log)

@@ -6,10 +6,12 @@ final class BackgroundUpdaterTests: XCTestCase {
     private lazy var dir: URL = try! makeTempDir(self)
     private lazy var registry = ExtensionRegistry(baseDirectory: dir)
 
-    private func register(_ ids: String...) async throws {
+    private func register(_ ids: String..., onDisk: Bool = true) async throws {
         for id in ids {
+            let app = dir.appendingPathComponent("\(id).app")
+            if onDisk { try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true) }
             try await registry.register(InstalledExtension(
-                id: id, name: id, version: "1", bundleIdentifier: "org.waystation.ext.\(id)", containerAppPath: "/tmp/\(id).app"))
+                id: id, name: id, version: "1", bundleIdentifier: "org.waystation.ext.\(id)", containerAppPath: app.path))
         }
     }
 
@@ -43,6 +45,13 @@ final class BackgroundUpdaterTests: XCTestCase {
             registry: registry, isAppOpen: { false },
             latestVersion: { [registry] in try await registry.remove(id: $0.id); return "2" },
             update: { _, _ in XCTFail("it was uninstalled"); return true }, log: { _ in })
+    }
+
+    func testDoesNotReinstallAnAppMovedToTheTrash() async throws {
+        try await register("trashed", onDisk: false)
+        _ = try await BackgroundUpdater.run(
+            registry: registry, isAppOpen: { false }, latestVersion: { _ in "2" },
+            update: { _, _ in XCTFail("its app is gone"); return true }, log: { _ in })
     }
 
     func testLockMakesTheSecondHolderWait() async throws {
