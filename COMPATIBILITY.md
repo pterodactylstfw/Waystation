@@ -34,7 +34,7 @@ Waystation warns you before installing these from the Store tab.
 | [ZeroOmega](https://chromewebstore.google.com/detail/pfnededegaaopdmhkdmcofjmoldfiped) | 3.5.2 | WebKit | Safari does not let extensions change the proxy, so your traffic does not go through it. |
 | [Claude](https://chromewebstore.google.com/detail/fcoeoabgfenejglbffodgkkbkcdhcgfn) | 1.0.122 | WebKit | Says "Browser not supported". |
 
-The WebKit tests ran on December 23, 2026, on macOS 27.3, with the code that became Waystation 1.3.0. Dark Reader was tested on December 26 with 1.3.1. Newer versions of an extension may behave differently.
+The WebKit tests ran on December 23, 2026, on macOS 27.3, with the code that became Waystation 1.3.0. Dark Reader was tested on December 26 with 1.3.1. Waystation has since changed how it packages extensions, and this list has not been retested with that change. Newer versions of an extension may behave differently.
 
 ## Add a result
 
