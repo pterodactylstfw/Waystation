@@ -33,15 +33,18 @@ Waystation wraps that entire workflow into a native Mac app. Browse the Chrome W
 
 - **Built-in Chrome Web Store browser** — browse and install extensions without leaving the app. A native "Add to Safari" button is injected directly on extension pages.
 - **Drag & drop** — already have a `.crx`, `.zip`, or unpacked extension folder? Drop it in.
+- **Import from another browser** — pick from the extensions you already have in Chrome, Brave, Edge or Arc. Ones that came from Microsoft's Edge Add-ons store are listed but have to be found in the Chrome Web Store.
 - **Compatibility checks** — manifests are inspected before conversion. You'll know upfront if an extension uses Chrome-only APIs (`side_panel`, `oauth2`, …) that won't work in Safari. Manifest V3 `"type": "module"` background workers and `"world": "MAIN"` content scripts are supported. See [which extensions have been tested](COMPATIBILITY.md).
-- **Automatic updates** — while Waystation is open it checks the Chrome Web Store on launch and every 6 hours and reinstalls newer versions through the same pipeline (turn off in Settings → General). The Library also shows an **Update to vX** button for manual updates.
+- **Automatic updates** — Waystation checks the Chrome Web Store every 6 hours, even while it is closed, and reinstalls newer versions through the same pipeline (turn off in Settings → General). If a new version uses Chrome-only APIs, it waits until you open Waystation and confirm. The Library also shows an **Update to vX** button for manual updates.
+- **New version notice** — Waystation tells you when a newer Waystation is out and links to the download.
+- **Report a problem** — opens a GitHub issue with the extension, versions and log filled in. Your name, email and paths are removed, and you edit the text before anything is sent.
 - **No Xcode needed** — Waystation includes a ready-made container app and signs it with the `codesign` tool that comes with macOS.
 - **Automatic code-signing** — signs on your Mac without a certificate (ad-hoc). If your Keychain has an Apple Development certificate, it uses that one.
 - **Automatic re-signing** — a background `launchd` agent periodically re-signs every installed extension and verifies the signature with `codesign`, so they keep loading. The Library shows a signature status badge for each one.
 - **Safari persistence helper** — monitors Safari's lifecycle and can help toggle "Allow Unsigned Extensions" without manual steps.
 - **Liquid Glass UI** — native macOS 26 design throughout, with a frosted look on macOS 15.
 
-Conversion and signing run on your Mac. Waystation has no accounts, servers or telemetry of its own. It connects to Google only for the Chrome Web Store, extension downloads and update checks, which send the IDs and versions of your installed extensions.
+Conversion and signing run on your Mac. Waystation has no accounts, servers or telemetry of its own. It connects to Google only for the Chrome Web Store, extension downloads and update checks, which send the IDs and versions of your installed extensions. It also asks GitHub, on launch and every 6 hours while open, whether a newer Waystation exists; that request sends nothing about your extensions.
 
 ---
 
@@ -67,6 +70,8 @@ xattr -dr com.apple.quarantine /Applications/Waystation.app
 If you'd rather not run an app Apple hasn't checked, [build it from source](#building-from-source).
 
 ### Safari Setup (one-time)
+
+Waystation walks you through this on the first launch. You can reopen it from Help → First Steps.
 
 Converted extensions do not come from the App Store, so Safari has to be told to allow them:
 
@@ -125,7 +130,7 @@ Under the hood, Waystation:
 5. Signs both the `.app` and `.appex` bundles with `codesign`, ad-hoc or with your certificate
 6. Registers the result with macOS LaunchServices so Safari picks it up
 
-No provisioning profile is involved, so there is no 7-day limit. Ad-hoc signatures do not expire; an Apple Development certificate does after about a year. The background `launchd` agent (`org.waystation.autoresign`, installed to `~/Library/LaunchAgents/`) re-signs on the interval set in Settings as a safety net.
+No provisioning profile is involved, so there is no 7-day limit. Ad-hoc signatures do not expire; an Apple Development certificate does after about a year. The background `launchd` agent (`org.waystation.autoresign`, installed to `~/Library/LaunchAgents/`) re-signs on the interval set in Settings as a safety net. A second agent, `org.waystation.autoupdate`, updates extensions; its log is `~/Library/Logs/Waystation/autoupdate.log`.
 
 ---
 

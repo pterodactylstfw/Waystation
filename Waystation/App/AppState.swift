@@ -21,6 +21,9 @@ public enum AppTab: String, CaseIterable, Identifiable {
 public extension Notification.Name {
     static let showHelpGuide = Notification.Name("WaystationShowHelpGuide")
     static let reSignAllRequested = Notification.Name("WaystationReSignAllRequested")
+    static let showFirstSteps = Notification.Name("WaystationShowFirstSteps")
+    /// Opens the problem report. The object is the `InstalledExtension` it is about, or nil for the Drop Zone's package.
+    static let reportProblem = Notification.Name("WaystationReportProblem")
 }
 
 /// Central application state coordinator conforming to AD-1.
@@ -30,6 +33,10 @@ public extension Notification.Name {
 public final class AppState {
     public var selectedTab: AppTab = .store
     public var showHelpGuide: Bool = false
+    public var showFirstSteps: Bool = false
+    public var problemReport: ProblemReport?
+    /// Version of a newer Waystation release, unless the user chose to skip it.
+    public var newWaystationVersion: String?
 
     public var logDrawerViewModel: LogDrawerViewModel
     public var dropZoneViewModel: DropZoneViewModel
@@ -75,7 +82,56 @@ public final class AppState {
         dropZoneViewModel.reset()
     }
 
-    /// Checks the Web Store on launch and every 6 hours while the app is open. With auto-update on,
+    static var currentVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    }
+
+    private static let skippedVersionKey = "skipped_waystation_version"
+
+    /// Looks for a newer Waystation on launch and every 6 hours while the app is open.
+    public func runReleaseCheckLoop() async {
+        while !Task.isCancelled {
+            do {
+                let newer = try await ReleaseChecker.newerVersion(than: Self.currentVersion)
+                let skipped = UserDefaults.standard.string(forKey: Self.skippedVersionKey)
+                withAnimation { newWaystationVersion = newer == skipped ? nil : newer }
+            } catch {
+                logDrawerViewModel.append(line: "[Waystation] Could not check for a new version: \(error.localizedDescription)")
+            }
+            try? await Task.sleep(for: .seconds(6 * 60 * 60))
+        }
+    }
+
+    public func dismissNewVersion() {
+        UserDefaults.standard.set(newWaystationVersion, forKey: Self.skippedVersionKey)
+        newWaystationVersion = nil
+    }
+
+    private static let firstStepsShownKey = "first_steps_shown"
+
+    /// Shows the first steps once, and only to someone with no extensions: people who update already did the setup.
+    public func showFirstStepsIfNew() async {
+        guard !UserDefaults.standard.bool(forKey: Self.firstStepsShownKey),
+              let installed = try? await ExtensionRegistry.shared.loadAll(), installed.isEmpty else { return }
+        UserDefaults.standard.set(true, forKey: Self.firstStepsShownKey)
+        showFirstSteps = true
+    }
+
+    /// Prepares a report about `ext`, or about whatever is in the Drop Zone.
+    public func reportProblem(about ext: InstalledExtension? = nil) {
+        let package = ext == nil ? dropZoneViewModel.ingestedPackage : nil
+        problemReport = ProblemReport(
+            extensionName: ext?.name ?? package?.name,
+            extensionVersion: ext?.version ?? package?.version,
+            extensionID: ext?.id ?? (package == nil ? nil : dropZoneViewModel.packageExtensionID),
+            error: ext == nil ? dropZoneViewModel.conversionError?.localizedDescription ?? dropZoneViewModel.errorMessage : nil,
+            log: logDrawerViewModel.entries.map(\.text),
+            environment: ProblemReport.currentEnvironment,
+            redactor: .current
+        )
+    }
+
+    /// Checks the Web Store on launch and every 6 hours while the app is open (`BackgroundUpdater` does it while closed). With auto-update on,
     /// each newer version is reinstalled through the normal pipeline, one at a time.
     public func runAutoUpdateLoop() async {
         // Every install and update leaves its unpacked sources behind. At launch nothing on screen uses them.
@@ -87,6 +143,12 @@ public final class AppState {
             if AppSettings.shared.autoUpdateExtensions {
                 for ext in LibraryViewModel.extensionsWithUpdates(libraryViewModel.extensions, libraryViewModel.availableUpdates) {
                     // Never replace a package the user is converting or reviewing in the Drop Zone.
+                    guard !dropZoneViewModel.isBusy else { break }
+                    // A background run may still be finishing this one. Wait, then skip what it already updated.
+                    guard await BackgroundUpdater.isStillInstalled(ext) else {
+                        await libraryViewModel.loadExtensions()
+                        continue
+                    }
                     guard !dropZoneViewModel.isBusy else { break }
                     logDrawerViewModel.append(line: "[Updates] Auto-updating '\(ext.name)' to v\(libraryViewModel.availableUpdates[ext.id] ?? "?")")
                     isAutoUpdating = true
@@ -112,17 +174,17 @@ public final class AppState {
     /// Downloads each extension from the Web Store and runs it through the pipeline, one at a time.
     public func installFromChrome(_ extensions: [ChromeInstalledExtension]) async {
         for (index, ext) in extensions.enumerated() {
-            logDrawerViewModel.append(line: "[Chrome Import] (\(index + 1)/\(extensions.count)) '\(ext.name)' (ID: \(ext.id))")
+            logDrawerViewModel.append(line: "[Import] (\(index + 1)/\(extensions.count)) '\(ext.name)' (ID: \(ext.id))")
             do {
                 let crxURL = try await CRXDownloader.shared.downloadCRX(extensionId: ext.id)
                 await triggerConversionPipeline(for: crxURL, chromeExtensionID: ext.id)
             } catch {
-                logDrawerViewModel.append(line: "[Chrome Import] Skipped '\(ext.name)': \(error.localizedDescription)")
+                logDrawerViewModel.append(line: "[Import] Skipped '\(ext.name)': \(error.localizedDescription)")
             }
             // The incompatibility sheet waits for the user; continuing would replace its package.
             if dropZoneViewModel.showIncompatibilitySheet {
                 let left = extensions.count - index - 1
-                if left > 0 { logDrawerViewModel.append(line: "[Chrome Import] Paused: \(left) extension(s) not installed. Run the import again after answering.") }
+                if left > 0 { logDrawerViewModel.append(line: "[Import] Paused: \(left) extension(s) not installed. Run the import again after answering.") }
                 return
             }
         }

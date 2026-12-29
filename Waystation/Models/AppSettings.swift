@@ -77,6 +77,7 @@ public final class AppSettings {
     public var autoUpdateExtensions: Bool {
         didSet {
             UserDefaults.standard.set(autoUpdateExtensions, forKey: Keys.autoUpdateExtensions)
+            scheduleLaunchdSync()
         }
     }
 
@@ -101,11 +102,12 @@ public final class AppSettings {
         }
     }
 
-    private func updateLaunchdAgent() async {
-        if autoResignEnabled {
-            await LaunchdManager.shared.installAgent(intervalDays: autoResignIntervalDays)
-        } else {
-            await LaunchdManager.shared.uninstallAgent()
-        }
+    /// Installs, refreshes or removes both background agents to match the settings.
+    public func updateLaunchdAgent() async {
+        await LaunchdManager.shared.syncWithSettings(
+            resignEnabled: autoResignEnabled,
+            intervalDays: autoResignIntervalDays,
+            updateEnabled: autoUpdateExtensions
+        )
     }
 }

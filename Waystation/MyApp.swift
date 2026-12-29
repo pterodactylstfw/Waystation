@@ -20,8 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Process entry point. The launchd agent runs the binary with `--headless-resign`; that path must not
-/// start SwiftUI, open a window or show a Dock icon, so it is handled here before `MyApp.main()`.
+/// Process entry point. The launchd agents run the binary with `--headless-resign` or `--headless-update`; those must not
+/// start SwiftUI, open a window or show a Dock icon, so they are handled here before `MyApp.main()`.
 @main
 enum WaystationMain {
     @MainActor
@@ -32,6 +32,9 @@ enum WaystationMain {
             NSApplication.shared.setActivationPolicy(.prohibited)
             NSApplication.shared.run()
             return
+        }
+        if CommandLine.arguments.contains("--headless-update") {
+            runBackgroundUpdate()
         }
         guard CommandLine.arguments.contains("--headless-resign") else {
             MyApp.main()
@@ -47,6 +50,29 @@ enum WaystationMain {
                 exit(report.failed.isEmpty ? 0 : 1)
             } catch {
                 print("[Waystation Daemon] Could not read the extension registry: \(error.localizedDescription)")
+                exit(1)
+            }
+        }
+        dispatchMain()
+    }
+
+    @MainActor
+    private static func runBackgroundUpdate() -> Never {
+        guard AppSettings.shared.autoUpdateExtensions else { exit(0) }
+        // A hung codesign would otherwise hold the extension lock and block the app.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 3600) {
+            print("[Updates] Stopped: the run took more than an hour.")
+            exit(1)
+        }
+        Task {
+            print("[Updates] Background check at \(Date())")
+            do {
+                // Each update leaves its unpacked sources behind; the app may stay closed for months.
+                let keep = try await ExtensionRegistry.shared.loadAll().map(\.containerAppPath)
+                LibraryViewModel.purgeStagingCaches(keeping: keep)
+                exit(try await BackgroundUpdater.run { print($0) } ? 0 : 1)
+            } catch {
+                print("[Updates] Background check failed: \(error.localizedDescription)")
                 exit(1)
             }
         }
@@ -70,11 +96,8 @@ struct MyApp: App {
             MainView()
                 .preferredColorScheme(settings.theme.colorScheme)
                 .task {
-                    // Keep background launch agent path synced if app was moved or settings enabled
-                    await LaunchdManager.shared.syncWithSettings(
-                        enabled: AppSettings.shared.autoResignEnabled,
-                        intervalDays: AppSettings.shared.autoResignIntervalDays
-                    )
+                    // Keep the background launch agents' path synced if app was moved or settings enabled
+                    await AppSettings.shared.updateLaunchdAgent()
                 }
                 .task {
                     // Ensure window miniwindow icons match AppIcon smoothly without blocking main thread
@@ -104,6 +127,14 @@ struct MyApp: App {
                     NotificationCenter.default.post(name: .showHelpGuide, object: nil)
                 }
                 .keyboardShortcut("/", modifiers: [.command])
+
+                Button("First Steps") {
+                    NotificationCenter.default.post(name: .showFirstSteps, object: nil)
+                }
+
+                Button("Report a Problem…") {
+                    NotificationCenter.default.post(name: .reportProblem, object: nil)
+                }
             }
         }
 

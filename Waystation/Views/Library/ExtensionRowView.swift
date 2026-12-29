@@ -148,6 +148,15 @@ public struct ExtensionRowView: View {
                 }
 
                 Button {
+                    NotificationCenter.default.post(name: .reportProblem, object: ext)
+                } label: {
+                    Label("Report a Problem", systemImage: "exclamationmark.bubble").labelStyle(.iconOnly)
+                }
+                .glassButton()
+                .controlSize(.large)
+                .help("Report a problem with this extension on GitHub")
+
+                Button {
                     onReveal()
                 } label: {
                     Label("Show in Finder", systemImage: "folder")
