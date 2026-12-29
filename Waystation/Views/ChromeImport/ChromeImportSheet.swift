@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Lists the extensions installed in Google Chrome and installs the chosen ones through the Store pipeline.
+/// Lists the extensions installed in Chrome, Brave, Edge and Arc and installs the chosen ones through the Store pipeline.
 public struct ChromeImportSheet: View {
     let onInstall: ([ChromeInstalledExtension]) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -19,8 +19,8 @@ public struct ChromeImportSheet: View {
                     .font(.system(size: 28))
                     .foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Import from Chrome").font(.title2).fontWeight(.bold)
-                    Text("Extensions found in your Chrome profiles are downloaded fresh from the Chrome Web Store and converted one by one.")
+                    Text("Import from Another Browser").font(.title2).fontWeight(.bold)
+                    Text("Extensions found in Chrome, Brave, Edge and Arc are downloaded fresh from the Chrome Web Store and converted one by one.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -28,9 +28,10 @@ public struct ChromeImportSheet: View {
 
             if let found {
                 if found.isEmpty {
-                    ContentUnavailableView("No Chrome extensions found",
+                    ContentUnavailableView("No extensions found",
                                            systemImage: "puzzlepiece.extension",
-                                           description: Text("Nothing under ~/Library/Application Support/Google/Chrome/*/Extensions."))
+                                           description: Text("Waystation looked in the Chrome, Brave, Edge and Arc profiles on this Mac."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List(found) { ext in
                         row(ext)
@@ -39,7 +40,7 @@ public struct ChromeImportSheet: View {
                     .liquidGlass(cornerRadius: 12)
                 }
             } else {
-                ProgressView("Scanning Chrome profiles...")
+                ProgressView("Scanning browser profiles...")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
@@ -49,7 +50,7 @@ public struct ChromeImportSheet: View {
                     .glassButton()
 
                 if let found, !found.isEmpty {
-                    let installable = found.filter { !installedIDs.contains($0.id) }.map(\.id)
+                    let installable = found.filter { !installedIDs.contains($0.id) && !$0.isEdgeOnly }.map(\.id)
                     Button(selected.count == installable.count ? "Select None" : "Select All") {
                         selected = selected.count == installable.count ? [] : Set(installable)
                     }
@@ -91,6 +92,8 @@ public struct ChromeImportSheet: View {
                     Text(ext.name).fontWeight(.medium)
                     if isInstalled {
                         Text("In Library").font(.caption2).foregroundStyle(.green)
+                    } else if ext.isEdgeOnly {
+                        Text("From Edge Add-ons: look for it in the Store tab").font(.caption2).foregroundStyle(.secondary)
                     }
                     if let limitation = KnownLimitations.reason(for: ext.id) {
                         Image(systemName: "exclamationmark.triangle.fill")
@@ -110,6 +113,6 @@ public struct ChromeImportSheet: View {
             }
         }
         .toggleStyle(.checkbox)
-        .disabled(isInstalled)
+        .disabled(isInstalled || ext.isEdgeOnly)
     }
 }

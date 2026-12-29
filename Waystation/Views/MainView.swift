@@ -13,6 +13,8 @@ public struct MainView: View {
             LiquidAmbientBackground()
 
             VStack(spacing: 0) {
+                ReleaseBannerView(appState: appState)
+
                 TabView(selection: $appState.selectedTab) {
                     StoreView(viewModel: appState.storeViewModel)
                         .tabItem {
@@ -53,9 +55,9 @@ public struct MainView: View {
                 Button {
                     showChromeImport = true
                 } label: {
-                    Label("Import from Chrome", systemImage: "square.and.arrow.down.on.square")
+                    Label("Import from Another Browser", systemImage: "square.and.arrow.down.on.square")
                 }
-                .help("Install the extensions you already use in Google Chrome")
+                .help("Install the extensions you already use in Chrome, Brave, Edge or Arc")
             }
             ToolbarItem(placement: .automatic) {
                 Button {
@@ -65,9 +67,26 @@ public struct MainView: View {
                 }
                 .help("Open Safari Setup & Persistence Guide (⌘/)")
             }
+            ToolbarItem(placement: .automatic) {
+                Button {
+                    appState.reportProblem()
+                } label: {
+                    Label("Report a Problem", systemImage: "exclamationmark.bubble")
+                }
+                .help("Report a problem on GitHub")
+            }
         }
         .sheet(isPresented: $appState.showHelpGuide) {
             HelpGuideView()
+        }
+        .sheet(isPresented: $appState.showFirstSteps) {
+            FirstStepsView(
+                onOpenStore: { appState.selectedTab = .store },
+                onImport: { showChromeImport = true }
+            )
+        }
+        .sheet(item: $appState.problemReport) { report in
+            ProblemReportSheet(report: report)
         }
         .sheet(isPresented: $showChromeImport) {
             ChromeImportSheet { picked in
@@ -81,8 +100,20 @@ public struct MainView: View {
         .onReceive(NotificationCenter.default.publisher(for: .showHelpGuide)) { _ in
             appState.showHelpGuide = true
         }
+        .onReceive(NotificationCenter.default.publisher(for: .showFirstSteps)) { _ in
+            appState.showFirstSteps = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .reportProblem)) { note in
+            appState.reportProblem(about: note.object as? InstalledExtension)
+        }
+        .task {
+            await appState.showFirstStepsIfNew()
+        }
         .task {
             await appState.runAutoUpdateLoop()
+        }
+        .task {
+            await appState.runReleaseCheckLoop()
         }
     }
 }
