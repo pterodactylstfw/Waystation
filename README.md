@@ -35,6 +35,7 @@ Waystation wraps that entire workflow into a native Mac app. Browse the Chrome W
 - **Drag & drop** — already have a `.crx`, `.zip`, or unpacked extension folder? Drop it in.
 - **Compatibility checks** — manifests are inspected before conversion. You'll know upfront if an extension uses Chrome-only APIs (`side_panel`, `oauth2`, …) that won't work in Safari. Manifest V3 `"type": "module"` background workers and `"world": "MAIN"` content scripts are supported.
 - **Automatic updates** — while Waystation is open it checks the Chrome Web Store on launch and every 6 hours and reinstalls newer versions through the same pipeline (turn off in Settings → General). The Library also shows an **Update to vX** button for manual updates.
+- **New version notice** — Waystation tells you when a newer Waystation is out and links to the download.
 - **Open in Xcode** — if a conversion build fails, open the generated project directly to see what went wrong.
 - **Automatic code-signing** — detects your Apple Development certificate from Keychain. Falls back to ad-hoc signing if you don't have one.
 - **Automatic re-signing** — a background `launchd` agent periodically re-signs every installed extension and verifies the signature with `codesign`, so they keep loading. The Library shows a signature status badge for each one.
@@ -42,7 +43,7 @@ Waystation wraps that entire workflow into a native Mac app. Browse the Chrome W
 - **Liquid Glass UI** — native macOS 26 design throughout, with a frosted look on macOS 15.
 - **System Doctor** — one-click diagnostic that checks if Xcode CLT, `safari-web-extension-converter`, and Safari developer mode are set up correctly. Offers remediation if not.
 
-Conversion and signing run on your Mac. Waystation has no accounts, servers or telemetry of its own. It connects to Google only for the Chrome Web Store, extension downloads and update checks, which send the IDs and versions of your installed extensions.
+Conversion and signing run on your Mac. Waystation has no accounts, servers or telemetry of its own. It connects to Google only for the Chrome Web Store, extension downloads and update checks, which send the IDs and versions of your installed extensions. It also asks GitHub, on launch and every 6 hours while open, whether a newer Waystation exists; that request sends nothing about your extensions.
 
 ---
 

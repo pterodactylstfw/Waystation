@@ -14,6 +14,7 @@ public struct MainView: View {
 
             VStack(spacing: 0) {
                 DoctorBannerView(appState: appState)
+                ReleaseBannerView(appState: appState)
 
                 TabView(selection: $appState.selectedTab) {
                     StoreView(viewModel: appState.storeViewModel)
@@ -89,6 +90,9 @@ public struct MainView: View {
         }
         .task {
             await appState.runAutoUpdateLoop()
+        }
+        .task {
+            await appState.runReleaseCheckLoop()
         }
     }
 }

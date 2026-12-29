@@ -33,6 +33,8 @@ public final class AppState {
     public var isCheckingDoctor: Bool = false
     public var copiedCommandToast: Bool = false
     public var showHelpGuide: Bool = false
+    /// Version of a newer Waystation release, unless the user chose to skip it.
+    public var newWaystationVersion: String?
 
     public var logDrawerViewModel: LogDrawerViewModel
     public var dropZoneViewModel: DropZoneViewModel
@@ -93,6 +95,31 @@ public final class AppState {
         let report = await doctorService.checkPrerequisites()
         self.doctorReport = report
         self.isCheckingDoctor = false
+    }
+
+    static var currentVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    }
+
+    private static let skippedVersionKey = "skipped_waystation_version"
+
+    /// Looks for a newer Waystation on launch and every 6 hours while the app is open.
+    public func runReleaseCheckLoop() async {
+        while !Task.isCancelled {
+            do {
+                let newer = try await ReleaseChecker.newerVersion(than: Self.currentVersion)
+                let skipped = UserDefaults.standard.string(forKey: Self.skippedVersionKey)
+                withAnimation { newWaystationVersion = newer == skipped ? nil : newer }
+            } catch {
+                logDrawerViewModel.append(line: "[Waystation] Could not check for a new version: \(error.localizedDescription)")
+            }
+            try? await Task.sleep(for: .seconds(6 * 60 * 60))
+        }
+    }
+
+    public func dismissNewVersion() {
+        UserDefaults.standard.set(newWaystationVersion, forKey: Self.skippedVersionKey)
+        newWaystationVersion = nil
     }
 
     /// Copies remediation command to macOS pasteboard as required by Story 1.1.
