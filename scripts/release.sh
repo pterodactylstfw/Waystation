@@ -60,12 +60,12 @@ xcodebuild -project Waystation.xcodeproj -scheme "$SCHEME" -destination 'platfor
 
 # Ad-hoc signed: an Apple Development certificate would put its owner's email in the public download.
 # The cost: macOS forgets the app's Accessibility and Automation permissions on every update.
-# Coverage off: it would put this Mac's folder paths in the app.
+# Coverage off: Xcode would otherwise add its counters and hundreds of this Mac's folder paths to the app.
 step "Building Release…"
 rm -rf "$BUILD_DIR"
 xcodebuild -project Waystation.xcodeproj -scheme "$SCHEME" -configuration Release -destination 'platform=macOS' \
   -derivedDataPath "$BUILD_DIR" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
-  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CLANG_ENABLE_CODE_COVERAGE=NO build -quiet
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CLANG_COVERAGE_MAPPING=NO build -quiet
 APP="$BUILD_DIR/Build/Products/Release/Waystation.app"
 [[ -d "$APP" ]] || die "Build finished but $APP is missing."
 codesign --verify --deep --strict "$APP" || die "Signature check failed for $APP."
