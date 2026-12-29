@@ -289,7 +289,7 @@ public struct HelpGuideView: View {
                     Text("Automatic Re-signing")
                         .font(.headline)
                         .fontWeight(.bold)
-                    Text("Extensions are signed directly with your Apple Development certificate (no provisioning profile), so they don't expire after 7 days. Only the certificate itself expires, after about a year.")
+                    Text("Extensions are signed on your Mac without a provisioning profile, so they don't expire after 7 days. If you have an Apple Development certificate, Waystation uses it; only that certificate expires, after about a year.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }

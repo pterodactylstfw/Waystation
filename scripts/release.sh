@@ -24,8 +24,8 @@ DMG="dist/Waystation-$TAG.dmg"
 command -v xcodebuild >/dev/null || die "xcodebuild not found (install Xcode)."
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && die "Tag $TAG already exists."
 git diff --quiet && git diff --cached --quiet || die "Uncommitted changes. Commit or stash them first (git status)."
-[[ "$(git branch --show-current)" == "main" ]] || die "Not on main."
 if [[ $DRY_RUN == 0 ]]; then
+  [[ "$(git branch --show-current)" == "main" ]] || die "Not on main."
   command -v gh >/dev/null || die "GitHub CLI missing: brew install gh && gh auth login"
   gh auth status >/dev/null 2>&1 || die "Not logged in to GitHub CLI: gh auth login"
   git fetch -q origin main

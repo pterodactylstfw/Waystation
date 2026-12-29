@@ -26,7 +26,7 @@ Vimium and GoFullPage need Waystation 1.3.0 or later. If you installed them with
 
 ## Does not work
 
-Waystation warns you before installing these from the Store tab. For Bitwarden, the warning comes in the version after 1.3.1.
+Waystation warns you before installing these from the Store tab. For Bitwarden, the warning comes in 1.4.0.
 
 | Extension | Version | Tested in | What goes wrong |
 |---|---|---|---|
@@ -43,7 +43,7 @@ All tests ran on macOS 27.3:
 - December 26, 2026: Dark Reader, with Waystation 1.3.1.
 - December 29, 2026: uBlock Origin Lite, SponsorBlock and Bitwarden, with the code on `main` after 1.3.1.
 
-The WebKit tests load the extension's files directly, so they do not cover how Waystation packages and signs them. That changed after 1.3.1. Newer versions of an extension may also behave differently.
+The WebKit tests load the extension's files directly, so they do not cover how Waystation packages and signs them. That changed in 1.4.0. Newer versions of an extension may also behave differently.
 
 ## Add a result
 

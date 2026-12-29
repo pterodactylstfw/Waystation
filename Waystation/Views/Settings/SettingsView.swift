@@ -122,7 +122,7 @@ public struct SettingsView: View {
                 Text("Automatic Re-signing")
                     .font(.headline)
             } footer: {
-                Text("Extensions are signed directly with your Apple Development certificate, so there is no 7-day limit. When enabled, Waystation re-signs and verifies them in the background on this interval as a safety net.")
+                Text("Extensions are signed on your Mac, with your Apple Development certificate if you have one, so there is no 7-day limit. When enabled, Waystation re-signs and verifies them in the background on this interval as a safety net.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
