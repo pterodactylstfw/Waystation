@@ -31,6 +31,7 @@ public struct ChromeImportSheet: View {
                     ContentUnavailableView("No extensions found",
                                            systemImage: "puzzlepiece.extension",
                                            description: Text("Waystation looked in the Chrome, Brave, Edge and Arc profiles on this Mac."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List(found) { ext in
                         row(ext)

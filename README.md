@@ -77,6 +77,8 @@ If you'd rather not run an app Apple hasn't checked, [build it from source](#bui
 
 ### Safari Setup (one-time)
 
+Waystation walks you through this on the first launch. You can reopen it from Help → First Steps.
+
 Converted extensions are signed with your personal dev certificate, so Safari needs developer mode enabled:
 
 1. Safari → Settings (`⌘,`) → Advanced → enable **"Show features for web developers"**

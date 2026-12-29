@@ -21,6 +21,7 @@ public enum AppTab: String, CaseIterable, Identifiable {
 public extension Notification.Name {
     static let showHelpGuide = Notification.Name("WaystationShowHelpGuide")
     static let reSignAllRequested = Notification.Name("WaystationReSignAllRequested")
+    static let showFirstSteps = Notification.Name("WaystationShowFirstSteps")
     /// Opens the problem report. The object is the `InstalledExtension` it is about, or nil for the Drop Zone's package.
     static let reportProblem = Notification.Name("WaystationReportProblem")
 }
@@ -35,6 +36,7 @@ public final class AppState {
     public var isCheckingDoctor: Bool = false
     public var copiedCommandToast: Bool = false
     public var showHelpGuide: Bool = false
+    public var showFirstSteps: Bool = false
     public var problemReport: ProblemReport?
     /// Version of a newer Waystation release, unless the user chose to skip it.
     public var newWaystationVersion: String?
@@ -123,6 +125,16 @@ public final class AppState {
     public func dismissNewVersion() {
         UserDefaults.standard.set(newWaystationVersion, forKey: Self.skippedVersionKey)
         newWaystationVersion = nil
+    }
+
+    private static let firstStepsShownKey = "first_steps_shown"
+
+    /// Shows the first steps once, and only to someone with no extensions: people who update already did the setup.
+    public func showFirstStepsIfNew() async {
+        guard !UserDefaults.standard.bool(forKey: Self.firstStepsShownKey),
+              let installed = try? await ExtensionRegistry.shared.loadAll(), installed.isEmpty else { return }
+        UserDefaults.standard.set(true, forKey: Self.firstStepsShownKey)
+        showFirstSteps = true
     }
 
     /// Prepares a report about `ext`, or about whatever is in the Drop Zone.

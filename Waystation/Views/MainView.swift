@@ -80,6 +80,12 @@ public struct MainView: View {
         .sheet(isPresented: $appState.showHelpGuide) {
             HelpGuideView()
         }
+        .sheet(isPresented: $appState.showFirstSteps) {
+            FirstStepsView(
+                onOpenStore: { appState.selectedTab = .store },
+                onImport: { showChromeImport = true }
+            )
+        }
         .sheet(item: $appState.problemReport) { report in
             ProblemReportSheet(report: report)
         }
@@ -95,8 +101,14 @@ public struct MainView: View {
         .onReceive(NotificationCenter.default.publisher(for: .showHelpGuide)) { _ in
             appState.showHelpGuide = true
         }
+        .onReceive(NotificationCenter.default.publisher(for: .showFirstSteps)) { _ in
+            appState.showFirstSteps = true
+        }
         .onReceive(NotificationCenter.default.publisher(for: .reportProblem)) { note in
             appState.reportProblem(about: note.object as? InstalledExtension)
+        }
+        .task {
+            await appState.showFirstStepsIfNew()
         }
         .task {
             // Verify developer environment when launching the app
