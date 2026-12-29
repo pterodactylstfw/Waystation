@@ -56,9 +56,9 @@ public struct MainView: View {
                 Button {
                     showChromeImport = true
                 } label: {
-                    Label("Import from Chrome", systemImage: "square.and.arrow.down.on.square")
+                    Label("Import from Another Browser", systemImage: "square.and.arrow.down.on.square")
                 }
-                .help("Install the extensions you already use in Google Chrome")
+                .help("Install the extensions you already use in Chrome, Brave, Edge or Arc")
             }
             ToolbarItem(placement: .automatic) {
                 Button {

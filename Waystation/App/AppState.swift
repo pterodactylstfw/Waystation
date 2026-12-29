@@ -192,17 +192,17 @@ public final class AppState {
     /// Downloads each extension from the Web Store and runs it through the pipeline, one at a time.
     public func installFromChrome(_ extensions: [ChromeInstalledExtension]) async {
         for (index, ext) in extensions.enumerated() {
-            logDrawerViewModel.append(line: "[Chrome Import] (\(index + 1)/\(extensions.count)) '\(ext.name)' (ID: \(ext.id))")
+            logDrawerViewModel.append(line: "[Import] (\(index + 1)/\(extensions.count)) '\(ext.name)' (ID: \(ext.id))")
             do {
                 let crxURL = try await CRXDownloader.shared.downloadCRX(extensionId: ext.id)
                 await triggerConversionPipeline(for: crxURL, chromeExtensionID: ext.id)
             } catch {
-                logDrawerViewModel.append(line: "[Chrome Import] Skipped '\(ext.name)': \(error.localizedDescription)")
+                logDrawerViewModel.append(line: "[Import] Skipped '\(ext.name)': \(error.localizedDescription)")
             }
             // The incompatibility sheet waits for the user; continuing would replace its package.
             if dropZoneViewModel.showIncompatibilitySheet {
                 let left = extensions.count - index - 1
-                if left > 0 { logDrawerViewModel.append(line: "[Chrome Import] Paused: \(left) extension(s) not installed. Run the import again after answering.") }
+                if left > 0 { logDrawerViewModel.append(line: "[Import] Paused: \(left) extension(s) not installed. Run the import again after answering.") }
                 return
             }
         }

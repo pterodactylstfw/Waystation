@@ -25,7 +25,7 @@ Waystation is not sandboxed and runs with your user account's permissions. It ne
 - `~/Library/LaunchAgents/org.waystation.autoresign.plist`: background re-signing, on by default, can be turned off in Settings
 - `~/Library/Logs/Waystation/`: logs from that background job
 
-**It reads** your code-signing identities through macOS's `security` tool, to pick one for `codesign`. If you use Import from Chrome (v1.3.0 and later), it also reads the manifests of the extensions in your Chrome profiles.
+**It reads** your code-signing identities through macOS's `security` tool, to pick one for `codesign`. If you use Import from Another Browser, it also reads the manifests of the extensions in your Chrome, Brave, Edge and Arc profiles.
 
 **It controls Safari only if you grant Accessibility access.** That access is optional. Waystation uses it to read and switch on Safari's "Allow unsigned extensions" setting.
 

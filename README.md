@@ -33,6 +33,7 @@ Waystation wraps that entire workflow into a native Mac app. Browse the Chrome W
 
 - **Built-in Chrome Web Store browser** — browse and install extensions without leaving the app. A native "Add to Safari" button is injected directly on extension pages.
 - **Drag & drop** — already have a `.crx`, `.zip`, or unpacked extension folder? Drop it in.
+- **Import from another browser** — pick from the extensions you already have in Chrome, Brave, Edge or Arc. Ones that came from Microsoft's Edge Add-ons store are listed but have to be found in the Chrome Web Store.
 - **Compatibility checks** — manifests are inspected before conversion. You'll know upfront if an extension uses Chrome-only APIs (`side_panel`, `oauth2`, …) that won't work in Safari. Manifest V3 `"type": "module"` background workers and `"world": "MAIN"` content scripts are supported.
 - **Automatic updates** — while Waystation is open it checks the Chrome Web Store on launch and every 6 hours and reinstalls newer versions through the same pipeline (turn off in Settings → General). The Library also shows an **Update to vX** button for manual updates.
 - **New version notice** — Waystation tells you when a newer Waystation is out and links to the download.
