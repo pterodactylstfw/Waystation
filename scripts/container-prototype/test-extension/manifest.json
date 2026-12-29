@@ -1,9 +1,0 @@
-{
-  "manifest_version": 3,
-  "name": "Waystation No-Xcode Test",
-  "version": "1.0.0",
-  "description": "Shows a green bar on example.com when the container app works.",
-  "permissions": ["storage"],
-  "background": { "service_worker": "background.js" },
-  "content_scripts": [{ "matches": ["*://example.com/*"], "js": ["content.js"] }]
-}

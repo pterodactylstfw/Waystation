@@ -32,4 +32,27 @@ final class ContainerTemplateTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: output.appendingPathComponent(appexPath + "/Resources/manifest.json").path))
         XCTAssertEqual(getxattr(output.appendingPathComponent("Contents/Info.plist").path, "com.apple.quarantine", nil, 0, 0, 0), -1)
     }
+
+    /// Uses the template built into the app, so it also fails if a build forgets to include it.
+    func testConvertedExtensionIsSignedAndUpdatesInPlace() async throws {
+        let root = try makeTempDir(self)
+        try writeFiles(["v1/manifest.json": manifest("1.0"), "v1/old.js": "", "v2/manifest.json": manifest("2.0")], in: root)
+        let output = root.appendingPathComponent("Extensions")
+
+        for version in ["v1", "v2"] {
+            let package = try await ArchiveExtractor.shared.extract(sourceURL: root.appendingPathComponent(version))
+            let project = try await ConverterService.shared.buildApp(package: package, in: output, identity: "-")
+            XCTAssertEqual(project.containerAppURL.lastPathComponent, "MyExt.app")
+            let check = await SigningManager.shared.verifySignature(for: project.containerAppURL)
+            XCTAssertTrue(check.isValidOnDisk && check.isAdHoc, check.statusMessage)
+        }
+
+        let appex = output.appendingPathComponent("MyExt.app/Contents/PlugIns/Extension.appex/Contents")
+        XCTAssertEqual(NSDictionary(contentsOf: appex.appendingPathComponent("Info.plist"))?["CFBundleShortVersionString"] as? String, "2.0")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: appex.appendingPathComponent("Resources/old.js").path))
+    }
+
+    private func manifest(_ version: String) -> String {
+        #"{"manifest_version": 3, "name": "My Ext", "version": "\#(version)"}"#
+    }
 }

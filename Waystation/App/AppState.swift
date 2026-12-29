@@ -24,14 +24,11 @@ public extension Notification.Name {
 }
 
 /// Central application state coordinator conforming to AD-1.
-/// Manages global navigation, environment checks, and child view models.
+/// Manages global navigation and child view models.
 @Observable
 @MainActor
 public final class AppState {
     public var selectedTab: AppTab = .store
-    public var doctorReport: DoctorReport?
-    public var isCheckingDoctor: Bool = false
-    public var copiedCommandToast: Bool = false
     public var showHelpGuide: Bool = false
 
     public var logDrawerViewModel: LogDrawerViewModel
@@ -39,23 +36,14 @@ public final class AppState {
     public var libraryViewModel: LibraryViewModel
     public var storeViewModel: StoreViewModel
 
-    /// Whether the warning banner should appear (if Command Line Tools are missing)
-    public var showDoctorWarning: Bool {
-        guard let report = doctorReport else { return false }
-        return !report.isCommandLineToolsInstalled || !report.isConverterAvailable
-    }
-
-    private let doctorService: DoctorService
     private var isAutoUpdating = false
 
     public init(
-        doctorService: DoctorService = .shared,
         logDrawerViewModel: LogDrawerViewModel = .shared,
         dropZoneViewModel: DropZoneViewModel? = nil,
         libraryViewModel: LibraryViewModel? = nil,
         storeViewModel: StoreViewModel? = nil
     ) {
-        self.doctorService = doctorService
         self.logDrawerViewModel = logDrawerViewModel
         self.dropZoneViewModel = dropZoneViewModel ?? DropZoneViewModel(logDrawerViewModel: logDrawerViewModel)
         self.libraryViewModel = libraryViewModel ?? LibraryViewModel(logDrawerViewModel: logDrawerViewModel)
@@ -87,34 +75,10 @@ public final class AppState {
         dropZoneViewModel.reset()
     }
 
-    /// Verifies system developer prerequisites.
-    public func checkEnvironment() async {
-        isCheckingDoctor = true
-        let report = await doctorService.checkPrerequisites()
-        self.doctorReport = report
-        self.isCheckingDoctor = false
-    }
-
-    /// Copies remediation command to macOS pasteboard as required by Story 1.1.
-    public func copyCLTInstallCommand() {
-        let command = doctorReport?.remediationCommand ?? "xcode-select --install"
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(command, forType: .string)
-        withAnimation {
-            copiedCommandToast = true
-        }
-        Task {
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            withAnimation {
-                self.copiedCommandToast = false
-            }
-        }
-    }
-
     /// Checks the Web Store on launch and every 6 hours while the app is open. With auto-update on,
     /// each newer version is reinstalled through the normal pipeline, one at a time.
     public func runAutoUpdateLoop() async {
-        // Every install and update leaves its sources and Xcode project behind. At launch nothing on screen uses them.
+        // Every install and update leaves its unpacked sources behind. At launch nothing on screen uses them.
         if let keep = try? await ExtensionRegistry.shared.loadAll().map(\.containerAppPath) {
             await Task.detached { LibraryViewModel.purgeStagingCaches(keeping: keep) }.value
         }

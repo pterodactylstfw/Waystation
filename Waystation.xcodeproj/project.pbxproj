@@ -82,6 +82,7 @@
 				000000000000000120000000 /* Sources */,
 				000000000000000130000000 /* Frameworks */,
 				000000000000000140000000 /* Resources */,
+				000000000000000150000000 /* Build container template */,
 			);
 			buildRules = (
 			);
@@ -166,6 +167,31 @@
 			);
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		000000000000000150000000 /* Build container template */ = {
+			isa = PBXShellScriptBuildPhase;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/scripts/build-container-template.sh",
+				"$(SRCROOT)/ContainerTemplate/App/main.swift",
+				"$(SRCROOT)/ContainerTemplate/App/Info.plist",
+				"$(SRCROOT)/ContainerTemplate/Extension/SafariWebExtensionHandler.swift",
+				"$(SRCROOT)/ContainerTemplate/Extension/Info.plist",
+			);
+			name = "Build container template";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ContainerTemplate/Contents/MacOS/Container",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ContainerTemplate/Contents/Info.plist",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ContainerTemplate/Contents/PkgInfo",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ContainerTemplate/Contents/PlugIns/Extension.appex/Contents/MacOS/Extension",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ContainerTemplate/Contents/PlugIns/Extension.appex/Contents/Info.plist",
+			);
+			shellPath = /bin/bash;
+			shellScript = "\"$SRCROOT/scripts/build-container-template.sh\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/ContainerTemplate\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		000000000000000120000000 /* Sources */ = {
@@ -328,6 +354,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 7;
 				DEVELOPMENT_TEAM = MNPG4FR8AS;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -366,6 +393,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 7;
 				DEVELOPMENT_TEAM = MNPG4FR8AS;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;

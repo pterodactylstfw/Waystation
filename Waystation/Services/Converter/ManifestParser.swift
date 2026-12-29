@@ -121,7 +121,7 @@ public struct ManifestParser: Sendable {
     nonisolated static func safariKeyWarnings(_ json: [String: Any]) -> [String] {
         var warnings: [String] = []
         // "background.type": "module" and content_scripts "world": "MAIN" are not warned about: Safari runs both
-        // (module workers since WebKit 247325; MAIN confirmed with Control Panel for YouTube), though the converter still warns.
+        // (module workers since WebKit 247325; MAIN confirmed with Control Panel for YouTube).
         let permissions = strings(json["permissions"]) + strings(json["optional_permissions"])
         if json["side_panel"] != nil || permissions.contains("sidePanel") {
             warnings.append("Uses Chrome's side panel, which Safari does not have.")
