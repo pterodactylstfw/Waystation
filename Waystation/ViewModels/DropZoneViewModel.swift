@@ -24,8 +24,6 @@ public final class DropZoneViewModel {
     public var convertedProject: ConvertedProject?
     public var conversionError: WaystationError?
     public var showConversionErrorAlert: Bool = false
-    /// The Xcode project the failed conversion left behind, if any, for "Open in Xcode".
-    public var failedProjectURL: URL?
 
     /// A package is being unpacked, reviewed or converted, so a background update must not replace it.
     public var isBusy: Bool {
@@ -114,16 +112,15 @@ public final class DropZoneViewModel {
         isConverting = true
         conversionError = nil
         showConversionErrorAlert = false
-        failedProjectURL = nil
-        let startedAt = Date()
         logDrawerViewModel.isStreaming = true
         logDrawerViewModel.append(line: "--- Initiating Conversion Pipeline ---")
 
         do {
+            let alreadyInstalled = try await registry.loadAll()
             let suffix = ConverterService.nameSuffix(
                 for: chromeExtensionID ?? ChromeExtensionID.fromManifest(at: package.manifestURL),
                 name: package.name,
-                installed: try await registry.loadAll()
+                installed: alreadyInstalled
             )
             let project = try await converterService.convert(
                 package: package,
@@ -148,12 +145,13 @@ public final class DropZoneViewModel {
             let extId = chromeExtensionID
                 ?? packageExtensionID
                 ?? (slug.isEmpty ? UUID().uuidString : slug)
+            let isUpdate = alreadyInstalled.contains { $0.id == extId }
             let installed = InstalledExtension(
                 id: extId,
                 name: package.name,
                 version: package.version,
                 bundleIdentifier: project.bundleIdentifier,
-                containerAppPath: (project.containerAppURL ?? project.xcodeProjectURL).path,
+                containerAppPath: project.containerAppURL.path,
                 installedDate: Date(),
                 lastSignedDate: Date(),
                 iconData: iconData
@@ -168,8 +166,9 @@ public final class DropZoneViewModel {
             }
             logDrawerViewModel.append(line: "[Library] Registered '\(installed.name)' in persistent extension registry.")
 
-            // Launching the container app once makes Safari list the extension.
-            if AppSettings.shared.autoOpenSafariOnInstall, let appURL = project.containerAppURL {
+            // Opening the container app shows the new extension in Safari's settings. An update has no need for that.
+            if AppSettings.shared.autoOpenSafariOnInstall, !isUpdate {
+                let appURL = project.containerAppURL
                 do {
                     _ = try await NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration())
                     logDrawerViewModel.append(line: "[Library] Opened '\(appURL.lastPathComponent)' so Safari picks up the extension.")
@@ -181,7 +180,6 @@ public final class DropZoneViewModel {
             self.isConverting = false
             self.logDrawerViewModel.isStreaming = false
         } catch let error as WaystationError {
-            self.failedProjectURL = Self.newestProject(since: startedAt)
             self.conversionError = error
             self.showConversionErrorAlert = true
             self.logDrawerViewModel.isExpanded = true
@@ -189,8 +187,7 @@ public final class DropZoneViewModel {
             self.isConverting = false
             self.logDrawerViewModel.isStreaming = false
         } catch {
-            self.failedProjectURL = Self.newestProject(since: startedAt)
-            let wrapped = WaystationError.conversionFailed(reason: error.localizedDescription, exitCode: 1)
+            let wrapped = WaystationError.conversionFailed(reason: error.localizedDescription)
             self.conversionError = wrapped
             self.showConversionErrorAlert = true
             self.logDrawerViewModel.isExpanded = true
@@ -198,24 +195,6 @@ public final class DropZoneViewModel {
             self.isConverting = false
             self.logDrawerViewModel.isStreaming = false
         }
-    }
-
-    /// Finds the .xcodeproj written by a conversion that started at `date`. The converter puts each run
-    /// in a fresh folder under Caches/org.waystation.app/converted, so the newest folder is this run's.
-    nonisolated static func newestProject(
-        since date: Date,
-        root: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("org.waystation.app/converted", isDirectory: true)
-    ) -> URL? {
-        let fm = FileManager.default
-        let created: (URL) -> Date = { (try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast }
-        let folders = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.creationDateKey])) ?? []
-        guard let newest = folders.filter({ created($0) >= date.addingTimeInterval(-1) }).max(by: { created($0) < created($1) }),
-              let walker = fm.enumerator(at: newest, includingPropertiesForKeys: nil) else { return nil }
-        for case let url as URL in walker where url.pathExtension == "xcodeproj" {
-            return url
-        }
-        return nil
     }
 
     /// User confirms proceeding despite incompatible Chrome APIs.
@@ -242,7 +221,6 @@ public final class DropZoneViewModel {
         ingestedPackage = nil
         convertedProject = nil
         conversionError = nil
-        failedProjectURL = nil
         errorMessage = nil
         isProcessing = false
         isConverting = false

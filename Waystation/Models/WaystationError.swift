@@ -3,29 +3,22 @@ import Foundation
 /// Unified strongly-typed error enumeration for Waystation.
 /// Conforms to `LocalizedError` with `errorDescription`, `failureReason`, and `recoverySuggestion` as required by AD-8.
 public enum WaystationError: LocalizedError, Sendable, Equatable {
-    case commandLineToolsMissing
-    case converterMissing
     case processExecutionFailed(command: String, exitCode: Int32, output: String)
-    case conversionFailed(reason: String, exitCode: Int32)
+    case conversionFailed(reason: String)
     case invalidManifest(reason: String)
     case incompatibleAPIs(apis: [String])
     case downloadFailed(reason: String)
     case unarchiveFailed(reason: String)
-    case projectBuildFailed(reason: String)
     case signingFailed(reason: String)
     case appLaunchFailed(reason: String)
     case registryError(reason: String)
 
     public var errorDescription: String? {
         switch self {
-        case .commandLineToolsMissing:
-            return "Xcode Command Line Tools Missing"
-        case .converterMissing:
-            return "Safari Web Extension Converter Not Found"
         case .processExecutionFailed(let command, let exitCode, _):
             return "Command '\(command)' failed with exit code \(exitCode)"
-        case .conversionFailed(let reason, let exitCode):
-            return "Safari conversion failed (code \(exitCode)): \(reason)"
+        case .conversionFailed(let reason):
+            return "Safari conversion failed: \(reason)"
         case .invalidManifest(let reason):
             return "Invalid manifest.json: \(reason)"
         case .incompatibleAPIs(let apis):
@@ -34,8 +27,6 @@ public enum WaystationError: LocalizedError, Sendable, Equatable {
             return "Failed to download extension: \(reason)"
         case .unarchiveFailed(let reason):
             return "Failed to unpack extension: \(reason)"
-        case .projectBuildFailed(let reason):
-            return "Failed to build container app: \(reason)"
         case .signingFailed(let reason):
             return "Code signing failed: \(reason)"
         case .appLaunchFailed(let reason):
@@ -47,14 +38,10 @@ public enum WaystationError: LocalizedError, Sendable, Equatable {
 
     public var failureReason: String? {
         switch self {
-        case .commandLineToolsMissing:
-            return "The required Xcode command-line developer tools are not installed or configured on this Mac."
-        case .converterMissing:
-            return "'safari-web-extension-converter' could not be located via xcrun."
         case .processExecutionFailed(_, let exitCode, let output):
             return "Process exited with code \(exitCode). Details: \(output.trimmingCharacters(in: .whitespacesAndNewlines))"
-        case .conversionFailed(let reason, let exitCode):
-            return "safari-web-extension-converter exited with code \(exitCode). Details: \(reason)"
+        case .conversionFailed(let reason):
+            return reason
         case .invalidManifest(let reason):
             return reason
         case .incompatibleAPIs(let apis):
@@ -62,8 +49,6 @@ public enum WaystationError: LocalizedError, Sendable, Equatable {
         case .downloadFailed(let reason):
             return reason
         case .unarchiveFailed(let reason):
-            return reason
-        case .projectBuildFailed(let reason):
             return reason
         case .signingFailed(let reason):
             return reason
@@ -76,14 +61,10 @@ public enum WaystationError: LocalizedError, Sendable, Equatable {
 
     public var recoverySuggestion: String? {
         switch self {
-        case .commandLineToolsMissing:
-            return "Run 'xcode-select --install' in Terminal or install Xcode Command Line Tools."
-        case .converterMissing:
-            return "Ensure Xcode is installed and selected with 'sudo xcode-select -s /Applications/Xcode.app'."
         case .processExecutionFailed:
             return "Check the build logs for specific error details."
         case .conversionFailed:
-            return "Inspect the converter output in the log drawer and ensure extension manifest and assets are valid."
+            return "See the log drawer for details, then try again."
         case .invalidManifest:
             return "Ensure the extension contains a valid manifest.json file with manifest_version 2 or 3."
         case .incompatibleAPIs:
@@ -92,10 +73,8 @@ public enum WaystationError: LocalizedError, Sendable, Equatable {
             return "Check your internet connection and verify that the extension ID is valid."
         case .unarchiveFailed:
             return "Ensure the CRX or ZIP file is not corrupted."
-        case .projectBuildFailed:
-            return "Check the Xcode build output in the log drawer."
         case .signingFailed:
-            return "Ensure a Personal Team certificate is available or enable unsigned extensions in Safari's Develop menu."
+            return "See the log drawer for details. If macOS asked to use a key in your keychain, allow it and try again."
         case .appLaunchFailed:
             return "Check macOS system permissions and ensure the container app exists."
         case .registryError:
