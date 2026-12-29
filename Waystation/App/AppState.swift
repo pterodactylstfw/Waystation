@@ -46,6 +46,7 @@ public final class AppState {
     }
 
     private let doctorService: DoctorService
+    private var isAutoUpdating = false
 
     public init(
         doctorService: DoctorService = .shared,
@@ -69,8 +70,21 @@ public final class AppState {
             }
         }
         self.libraryViewModel.onReinstall = { [weak self] crxURL, extensionID in
-            await self?.triggerConversionPipeline(for: crxURL, chromeExtensionID: extensionID)
+            guard let self else { return }
+            let inBackground = self.isAutoUpdating
+            await self.triggerConversionPipeline(for: crxURL, chromeExtensionID: extensionID, inBackground: inBackground)
+            if inBackground { self.clearDropZoneAfterAutoUpdate() }
         }
+    }
+
+    /// Leaves the Drop Zone empty again. A failure goes to the log, and the Library keeps offering the update.
+    private func clearDropZoneAfterAutoUpdate() {
+        guard !dropZoneViewModel.showIncompatibilitySheet else { return }
+        if let reason = dropZoneViewModel.conversionError?.localizedDescription ?? dropZoneViewModel.errorMessage {
+            logDrawerViewModel.append(line: "[Updates] Update failed: \(reason)")
+            dropZoneViewModel.showConversionErrorAlert = false
+        }
+        dropZoneViewModel.reset()
     }
 
     /// Verifies system developer prerequisites.
@@ -100,14 +114,20 @@ public final class AppState {
     /// Checks the Web Store on launch and every 6 hours while the app is open. With auto-update on,
     /// each newer version is reinstalled through the normal pipeline, one at a time.
     public func runAutoUpdateLoop() async {
+        // Every install and update leaves its sources and Xcode project behind. At launch nothing on screen uses them.
+        if let keep = try? await ExtensionRegistry.shared.loadAll().map(\.containerAppPath) {
+            await Task.detached { LibraryViewModel.purgeStagingCaches(keeping: keep) }.value
+        }
         while !Task.isCancelled {
             await libraryViewModel.loadExtensions()
             if AppSettings.shared.autoUpdateExtensions {
                 for ext in LibraryViewModel.extensionsWithUpdates(libraryViewModel.extensions, libraryViewModel.availableUpdates) {
                     // Never replace a package the user is converting or reviewing in the Drop Zone.
-                    guard !dropZoneViewModel.isConverting, !dropZoneViewModel.showIncompatibilitySheet else { break }
+                    guard !dropZoneViewModel.isBusy else { break }
                     logDrawerViewModel.append(line: "[Updates] Auto-updating '\(ext.name)' to v\(libraryViewModel.availableUpdates[ext.id] ?? "?")")
+                    isAutoUpdating = true
                     await libraryViewModel.updateExtension(ext)
+                    isAutoUpdating = false
                 }
             }
             try? await Task.sleep(for: .seconds(6 * 60 * 60))
@@ -115,16 +135,19 @@ public final class AppState {
     }
 
     /// Triggers automated pipeline execution from Store tab download (Story 2.3).
-    public func triggerConversionPipeline(for crxURL: URL, chromeExtensionID: String? = nil) async {
-        selectedTab = .dropZone
+    public func triggerConversionPipeline(for crxURL: URL, chromeExtensionID: String? = nil, inBackground: Bool = false) async {
+        // The Drop Zone holds one package at a time, and an auto-update may be converting right now.
+        while dropZoneViewModel.isProcessing || dropZoneViewModel.isConverting {
+            try? await Task.sleep(for: .seconds(1))
+        }
+        // A background update must not pull the user away from the tab they are using.
+        if !inBackground { selectedTab = .dropZone }
         await dropZoneViewModel.handleIngestedFileURL(crxURL, chromeExtensionID: chromeExtensionID)
     }
 
     /// Downloads each extension from the Web Store and runs it through the pipeline, one at a time.
     public func installFromChrome(_ extensions: [ChromeInstalledExtension]) async {
         for (index, ext) in extensions.enumerated() {
-            // An auto-update may be converting right now; the Drop Zone holds one package at a time.
-            while dropZoneViewModel.isConverting { try? await Task.sleep(for: .seconds(1)) }
             logDrawerViewModel.append(line: "[Chrome Import] (\(index + 1)/\(extensions.count)) '\(ext.name)' (ID: \(ext.id))")
             do {
                 let crxURL = try await CRXDownloader.shared.downloadCRX(extensionId: ext.id)

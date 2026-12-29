@@ -357,7 +357,7 @@ public struct HelpGuideView: View {
             } label: {
                 Label("Launch Safari", systemImage: "safari")
             }
-            .buttonStyle(.glass)
+            .glassButton()
             .controlSize(.regular)
 
             Spacer()
@@ -365,7 +365,7 @@ public struct HelpGuideView: View {
             Button("Got it, Close") {
                 dismiss()
             }
-            .buttonStyle(.glassProminent)
+            .glassButton(prominent: true)
             .controlSize(.regular)
             .keyboardShortcut(.defaultAction)
         }
@@ -421,7 +421,7 @@ public struct HelpGuideView: View {
                         Text(label)
                             .font(.caption.weight(.medium))
                     }
-                    .buttonStyle(.glass)
+                    .glassButton()
                     .controlSize(.small)
                     .padding(.top, 2)
                 }

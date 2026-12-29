@@ -55,6 +55,8 @@ public actor ArchiveExtractor {
             .appendingPathComponent(UUID().uuidString)
 
         try fileManager.createDirectory(at: targetDir, withIntermediateDirectories: true)
+        var succeeded = false
+        defer { if !succeeded { try? fileManager.removeItem(at: targetDir) } }
 
         var isDir: ObjCBool = false
         guard fileManager.fileExists(atPath: sourceURL.path, isDirectory: &isDir) else {
@@ -89,12 +91,12 @@ public actor ArchiveExtractor {
 
         // Verifică existența manifest.json și extrage metadata
         guard let manifestURL = locateManifest(in: targetDir) else {
-            try? fileManager.removeItem(at: targetDir)
             throw WaystationError.invalidManifest(reason: "No manifest.json was found.")
         }
 
         let validationResult = try manifestParser.parseAndValidate(manifestURL: manifestURL)
         let metadata = validationResult.metadata
+        succeeded = true
 
         return IngestedPackage(
             name: metadata.name,

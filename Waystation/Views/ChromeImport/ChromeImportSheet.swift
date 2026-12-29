@@ -46,14 +46,14 @@ public struct ChromeImportSheet: View {
             HStack(spacing: 12) {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.glass)
+                    .glassButton()
 
                 if let found, !found.isEmpty {
                     let installable = found.filter { !installedIDs.contains($0.id) }.map(\.id)
                     Button(selected.count == installable.count ? "Select None" : "Select All") {
                         selected = selected.count == installable.count ? [] : Set(installable)
                     }
-                    .buttonStyle(.glass)
+                    .glassButton()
                     .disabled(installable.isEmpty)
                 }
 
@@ -65,7 +65,7 @@ public struct ChromeImportSheet: View {
                 } label: {
                     Text(selected.isEmpty ? "Install" : "Install \(selected.count)").fontWeight(.semibold)
                 }
-                .buttonStyle(.glassProminent)
+                .glassButton(prominent: true)
                 .keyboardShortcut(.defaultAction)
                 .disabled(selected.isEmpty)
             }
@@ -92,7 +92,12 @@ public struct ChromeImportSheet: View {
                     if isInstalled {
                         Text("In Library").font(.caption2).foregroundStyle(.green)
                     }
-                    if !ext.incompatibleAPIs.isEmpty {
+                    if let limitation = KnownLimitations.reason(for: ext.id) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .help(limitation)
+                    } else if !ext.incompatibleAPIs.isEmpty {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.caption)
                             .foregroundStyle(.orange)

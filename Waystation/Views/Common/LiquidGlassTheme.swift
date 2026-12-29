@@ -22,20 +22,11 @@ public struct LiquidGlassModifier: ViewModifier {
     }
 
     public func body(content: Content) -> some View {
-        // Native macOS 26 Liquid Glass (refraction, specular rim and adaptive shadow come from the system).
-        content
-            .glassEffect(glass, in: .rect(cornerRadius: cornerRadius, style: .continuous))
-    }
-
-    private var glass: Glass {
-        var g: Glass = .regular
-        if let tintColor {
-            g = g.tint(tintColor.opacity(intensity == .prominent ? 0.22 : 0.12))
-        }
-        if intensity == .interactive {
-            g = g.interactive()
-        }
-        return g
+        content.glassSurface(
+            in: .rect(cornerRadius: cornerRadius, style: .continuous),
+            tint: tintColor?.opacity(intensity == .prominent ? 0.22 : 0.12),
+            interactive: intensity == .interactive
+        )
     }
 }
 
@@ -83,6 +74,26 @@ public struct LiquidAmbientBackground: View {
 }
 
 public extension View {
+    /// Native Liquid Glass on macOS 26+ (refraction, rim and shadow come from the system), a frosted material before that.
+    @ViewBuilder
+    func glassSurface<S: Shape>(in shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
+        if #available(macOS 26.0, *) {
+            glassEffect(.regular.tint(tint).interactive(interactive), in: shape)
+        } else {
+            background(tint ?? .clear, in: shape).background(.regularMaterial, in: shape)
+        }
+    }
+
+    /// Glass button style on macOS 26+, the standard bordered styles before that.
+    @ViewBuilder
+    func glassButton(prominent: Bool = false) -> some View {
+        if #available(macOS 26.0, *) {
+            if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
+        } else {
+            if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
+        }
+    }
+
     func liquidGlass(
         cornerRadius: CGFloat = 16,
         intensity: LiquidGlassIntensity = .standard,

@@ -131,31 +131,10 @@ enum WebStoreScript {
             return 'Chrome Extension';
         }
 
+        // IDs only: matching names would mark every "Dark ..." extension as installed once one of them is.
         function isCurrentExtensionInstalled() {
-            if (!window.__waystationInstalled) return false;
-            const names = window.__waystationInstalled.names || [];
-            const ids = window.__waystationInstalled.ids || [];
-
-            const currentSlug = getExtensionSlug();
-            const currentExtId = (getExtensionId() || '').toLowerCase();
-
-            for (const id of ids) {
-                const cleanId = id.toLowerCase().replace(/[^a-z0-9]/g, '');
-                if (cleanId && currentSlug && (cleanId === currentSlug || currentSlug.includes(cleanId) || cleanId.includes(currentSlug))) {
-                    return true;
-                }
-                if (cleanId && currentExtId && cleanId === currentExtId) {
-                    return true;
-                }
-            }
-
-            for (const n of names) {
-                const cleanN = n.toLowerCase().replace(/[^a-z0-9]/g, '');
-                if (cleanN && currentSlug && (cleanN === currentSlug || currentSlug.includes(cleanN) || cleanN.includes(currentSlug))) {
-                    return true;
-                }
-            }
-            return false;
+            const ids = (window.__waystationInstalled || {}).ids || [];
+            return ids.includes(getExtensionId());
         }
 
         function triggerSwiftInstall() {
@@ -275,10 +254,16 @@ enum WebStoreScript {
             const isInstalled = isCurrentExtensionInstalled();
             const targetLabel = isTheme ? 'Themes Not Supported' : (isInstalled ? '✓ Installed' : 'Add to Safari');
 
-            const buttons = document.querySelectorAll('button, [role="button"]');
+            const buttons = Array.from(document.querySelectorAll('button, [role="button"]'));
+            const h1 = document.querySelector('h1');
+            // The label is translated ("Hinzufügen", "Установить"), but in every language the install button
+            // is the first button with text after the title.
+            const firstAfterTitle = h1 && buttons.find(b =>
+                (h1.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) && (b.textContent || '').trim());
             for (const btn of buttons) {
                 const text = (btn.textContent || '').trim().toLowerCase();
-                const matches = text.includes('add to chrome') ||
+                const matches = btn === firstAfterTitle ||
+                                text.includes('add to chrome') ||
                                 text.includes('add to safari') ||
                                 text.includes('adaugă în chrome') ||
                                 text.includes('adăugați în chrome') ||

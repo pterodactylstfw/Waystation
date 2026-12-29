@@ -14,25 +14,6 @@ struct StoreWebView: NSViewRepresentable {
 
         let userContentController = WKUserContentController()
 
-        // Inject initial installed extensions state if available on disk
-        if let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
-            let registryURL = appSupport.appendingPathComponent("Waystation/registry.json")
-            if let data = try? Data(contentsOf: registryURL),
-               let exts = try? JSONDecoder().decode([InstalledExtension].self, from: data) {
-                let names = exts.map { $0.name }
-                let ids = exts.map { $0.id }
-                if let jsonData = try? JSONSerialization.data(withJSONObject: ["names": names, "ids": ids]),
-                   let jsonString = String(data: jsonData, encoding: .utf8) {
-                    let preload = WKUserScript(
-                        source: "window.__waystationInstalled = \(jsonString);",
-                        injectionTime: .atDocumentStart,
-                        forMainFrameOnly: true
-                    )
-                    userContentController.addUserScript(preload)
-                }
-            }
-        }
-
         // Injected WebStoreScript (main frame only)
         let userScript = WKUserScript(
             source: WebStoreScript.scriptSource,
@@ -133,9 +114,7 @@ struct StoreWebView: NSViewRepresentable {
 
         func injectInstalledExtensions(into webView: WKWebView) async {
             guard let installed = try? await ExtensionRegistry.shared.loadAll() else { return }
-            let names = installed.map { $0.name }
-            let ids = installed.map { $0.id }
-            if let jsonData = try? JSONSerialization.data(withJSONObject: ["names": names, "ids": ids]),
+            if let jsonData = try? JSONSerialization.data(withJSONObject: ["ids": installed.map { $0.id }]),
                let jsonString = String(data: jsonData, encoding: .utf8) {
                 let injection = "window.__waystationInstalled = \(jsonString); if (typeof window.__waystationUpdateButtons === 'function') { window.__waystationUpdateButtons(); }"
                 webView.evaluateJavaScript(injection, completionHandler: nil)
@@ -218,6 +197,7 @@ struct StoreWebView: NSViewRepresentable {
             failedURL = nil
             Task { @MainActor in
                 self.viewModel.loadErrorMessage = nil
+                await self.injectInstalledExtensions(into: webView)
             }
         }
 

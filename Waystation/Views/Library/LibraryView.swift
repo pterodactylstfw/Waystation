@@ -41,6 +41,8 @@ public struct LibraryView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if viewModel.extensions.isEmpty {
                 emptyStateView
+            } else if viewModel.filteredExtensions.isEmpty {
+                ContentUnavailableView.search(text: viewModel.searchText)
             } else {
                 extensionListView
             }
@@ -68,7 +70,7 @@ public struct LibraryView: View {
             }
         } message: {
             if let ext = viewModel.extensionToUninstall {
-                Text("This will delete the container app '\(ext.name).app' from disk and remove it from your installed extensions.")
+                Text("This will delete the container app '\(ext.containerAppURL.lastPathComponent)' from disk and remove it from your installed extensions.")
             }
         }
         .alert(
@@ -114,7 +116,7 @@ public struct LibraryView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassSurface(in: .capsule, interactive: true)
             .frame(maxWidth: 300)
 
             Spacer()
@@ -166,7 +168,7 @@ public struct LibraryView: View {
             } label: {
                 Label("Open Safari", systemImage: "safari")
             }
-            .buttonStyle(.glass)
+            .glassButton()
             .controlSize(.regular)
             .help("Launches Safari and registers installed extension containers")
 
@@ -186,7 +188,7 @@ public struct LibraryView: View {
                     Label("Re-sign All", systemImage: "signature")
                 }
             }
-            .buttonStyle(.glass)
+            .glassButton()
             .controlSize(.regular)
             .disabled(viewModel.extensions.isEmpty || viewModel.isResigningAll)
             .help("Re-sign all installed extensions with your current signing identity")
@@ -226,7 +228,7 @@ public struct LibraryView: View {
                     Button(buttonInfo.title) {
                         buttonInfo.action()
                     }
-                    .buttonStyle(.glassProminent)
+                    .glassButton(prominent: true)
                     .controlSize(.small)
                 }
 
@@ -324,7 +326,7 @@ public struct LibraryView: View {
                 Button(action: onExploreStore) {
                     Label("Explore Web Store", systemImage: "bag")
                 }
-                .buttonStyle(.glassProminent)
+                .glassButton(prominent: true)
                 .controlSize(.regular)
                 .padding(.top, 4)
             }

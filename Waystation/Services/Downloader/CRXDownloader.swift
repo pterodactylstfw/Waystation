@@ -61,6 +61,12 @@ public actor CRXDownloader {
             throw WaystationError.downloadFailed(reason: "Invalid server response.")
         }
 
+        // Google answers 204 when it has no package for this ID (removed, region-locked or paid items).
+        if httpResponse.statusCode == 204 {
+            try? fileManager.removeItem(at: tempDownloadedURL)
+            throw WaystationError.downloadFailed(reason: "The Chrome Web Store has no download for this extension. It may have been removed or be unavailable in your region.")
+        }
+
         guard httpResponse.statusCode == 200 else {
             try? fileManager.removeItem(at: tempDownloadedURL)
             throw WaystationError.downloadFailed(reason: "The server returned HTTP \(httpResponse.statusCode).")

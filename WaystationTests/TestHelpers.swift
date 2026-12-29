@@ -25,8 +25,11 @@ func zip(_ source: URL, to zipURL: URL, keepParent: Bool = false) throws {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
     process.arguments = ["-c", "-k"] + (keepParent ? ["--keepParent"] : []) + [source.path, zipURL.path]
+    // Not waitUntilExit(), which can hang: see ProcessRunner.
+    let exited = DispatchSemaphore(value: 0)
+    process.terminationHandler = { _ in exited.signal() }
     try process.run()
-    process.waitUntilExit()
+    exited.wait()
     XCTAssertEqual(process.terminationStatus, 0, "ditto failed to create the test zip")
 }
 
