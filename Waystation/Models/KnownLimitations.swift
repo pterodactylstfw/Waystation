@@ -15,6 +15,8 @@ nonisolated enum KnownLimitations {
             "It reports \"Browser not supported\". It needs Chrome's side panel and debugger, which Safari does not have.",
         "pfnededegaaopdmhkdmcofjmoldfiped": // ZeroOmega
             "It cannot switch proxies. Safari does not let extensions change proxy settings, so your traffic would not go through a proxy.",
+        "nngceckbapebfimnlniiiahkandclblb": // Bitwarden
+            "Its popup never opens. In Safari it needs Bitwarden's own Mac app, which this version cannot reach.",
     ]
 
     static func reason(for chromeExtensionID: String?) -> String? {
