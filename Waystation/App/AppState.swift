@@ -35,8 +35,16 @@ public final class AppState {
     public var showHelpGuide: Bool = false
     public var showFirstSteps: Bool = false
     public var problemReport: ProblemReport?
-    /// Version of a newer Waystation release, unless the user chose to skip it.
-    public var newWaystationVersion: String?
+    /// Version of a newer Waystation release, also when the user chose to skip it.
+    public private(set) var latestWaystationVersion: String?
+    private var skippedVersion = UserDefaults.standard.string(forKey: AppState.skippedVersionKey)
+    /// The version the banner offers: nil when it was skipped or the notice is turned off.
+    public var newWaystationVersion: String? {
+        AppSettings.shared.notifyNewVersions && latestWaystationVersion != skippedVersion ? latestWaystationVersion : nil
+    }
+    public private(set) var releaseCheckError: String?
+    public private(set) var isCheckingRelease = false
+    public private(set) var isCheckingExtensions = false
 
     public var logDrawerViewModel: LogDrawerViewModel
     public var dropZoneViewModel: DropZoneViewModel
@@ -91,20 +99,29 @@ public final class AppState {
     /// Looks for a newer Waystation on launch and every 6 hours while the app is open.
     public func runReleaseCheckLoop() async {
         while !Task.isCancelled {
-            do {
-                let newer = try await ReleaseChecker.newerVersion(than: Self.currentVersion)
-                let skipped = UserDefaults.standard.string(forKey: Self.skippedVersionKey)
-                withAnimation { newWaystationVersion = newer == skipped ? nil : newer }
-            } catch {
-                logDrawerViewModel.append(line: "[Waystation] Could not check for a new version: \(error.localizedDescription)")
-            }
+            if AppSettings.shared.notifyNewVersions { await checkForNewVersion() }
             try? await Task.sleep(for: .seconds(6 * 60 * 60))
         }
     }
 
+    public func checkForNewVersion() async {
+        guard !isCheckingRelease else { return }
+        isCheckingRelease = true
+        defer { isCheckingRelease = false }
+        do {
+            let newer = try await ReleaseChecker.newerVersion(than: Self.currentVersion)
+            withAnimation { latestWaystationVersion = newer }
+            releaseCheckError = nil
+            AppSettings.shared.lastReleaseCheck = Date()
+        } catch {
+            releaseCheckError = error.localizedDescription
+            logDrawerViewModel.append(line: "[Waystation] Could not check for a new version: \(error.localizedDescription)")
+        }
+    }
+
     public func dismissNewVersion() {
-        UserDefaults.standard.set(newWaystationVersion, forKey: Self.skippedVersionKey)
-        newWaystationVersion = nil
+        skippedVersion = latestWaystationVersion
+        UserDefaults.standard.set(skippedVersion, forKey: Self.skippedVersionKey)
     }
 
     private static let firstStepsShownKey = "first_steps_shown"
@@ -117,10 +134,14 @@ public final class AppState {
         showFirstSteps = true
     }
 
-    /// Prepares a report about `ext`, or about whatever is in the Drop Zone.
     public func reportProblem(about ext: InstalledExtension? = nil) {
+        problemReport = makeProblemReport(about: ext)
+    }
+
+    /// Prepares a report about `ext`, or about whatever is in the Drop Zone.
+    public func makeProblemReport(about ext: InstalledExtension? = nil) -> ProblemReport {
         let package = ext == nil ? dropZoneViewModel.ingestedPackage : nil
-        problemReport = ProblemReport(
+        return ProblemReport(
             extensionName: ext?.name ?? package?.name,
             extensionVersion: ext?.version ?? package?.version,
             extensionID: ext?.id ?? (package == nil ? nil : dropZoneViewModel.packageExtensionID),
@@ -131,32 +152,40 @@ public final class AppState {
         )
     }
 
-    /// Checks the Web Store on launch and every 6 hours while the app is open (`BackgroundUpdater` does it while closed). With auto-update on,
-    /// each newer version is reinstalled through the normal pipeline, one at a time.
+    /// Checks the Web Store on launch and every 6 hours while the app is open (`BackgroundUpdater` does it while closed).
     public func runAutoUpdateLoop() async {
         // Every install and update leaves its unpacked sources behind. At launch nothing on screen uses them.
         if let keep = try? await ExtensionRegistry.shared.loadAll().map(\.containerAppPath) {
             await Task.detached { LibraryViewModel.purgeStagingCaches(keeping: keep) }.value
         }
         while !Task.isCancelled {
-            await libraryViewModel.loadExtensions()
-            if AppSettings.shared.autoUpdateExtensions {
-                for ext in LibraryViewModel.extensionsWithUpdates(libraryViewModel.extensions, libraryViewModel.availableUpdates) {
-                    // Never replace a package the user is converting or reviewing in the Drop Zone.
-                    guard !dropZoneViewModel.isBusy else { break }
-                    // A background run may still be finishing this one. Wait, then skip what it already updated.
-                    guard await BackgroundUpdater.isStillInstalled(ext) else {
-                        await libraryViewModel.loadExtensions()
-                        continue
-                    }
-                    guard !dropZoneViewModel.isBusy else { break }
-                    logDrawerViewModel.append(line: "[Updates] Auto-updating '\(ext.name)' to v\(libraryViewModel.availableUpdates[ext.id] ?? "?")")
-                    isAutoUpdating = true
-                    await libraryViewModel.updateExtension(ext)
-                    isAutoUpdating = false
-                }
-            }
+            await checkExtensions()
             try? await Task.sleep(for: .seconds(6 * 60 * 60))
+        }
+    }
+
+    /// Looks for extension updates once. With auto-update on, each newer version is reinstalled through the
+    /// normal pipeline, one at a time.
+    public func checkExtensions() async {
+        guard !isCheckingExtensions else { return }
+        isCheckingExtensions = true
+        defer { isCheckingExtensions = false }
+        await libraryViewModel.loadExtensions()
+        if AppSettings.shared.autoUpdateExtensions {
+            for ext in LibraryViewModel.extensionsWithUpdates(libraryViewModel.extensions, libraryViewModel.availableUpdates) {
+                // Never replace a package the user is converting or reviewing in the Drop Zone.
+                guard !dropZoneViewModel.isBusy else { break }
+                // A background run may still be finishing this one. Wait, then skip what it already updated.
+                guard await BackgroundUpdater.isStillInstalled(ext) else {
+                    await libraryViewModel.loadExtensions()
+                    continue
+                }
+                guard !dropZoneViewModel.isBusy else { break }
+                logDrawerViewModel.append(line: "[Updates] Auto-updating '\(ext.name)' to v\(libraryViewModel.availableUpdates[ext.id] ?? "?")")
+                isAutoUpdating = true
+                await libraryViewModel.updateExtension(ext)
+                isAutoUpdating = false
+            }
         }
     }
 

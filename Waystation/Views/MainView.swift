@@ -3,10 +3,12 @@ import SwiftUI
 /// Main container view coordinating the 3-tab layout and live log drawer.
 /// Conforms to AD-1 and integrates Story 1.1, Story 1.4, Story 2.1, and Story 3.1.
 public struct MainView: View {
-    @State private var appState = AppState()
+    @Bindable var appState: AppState
     @State private var showChromeImport = false
 
-    public init() {}
+    public init(appState: AppState) {
+        self.appState = appState
+    }
 
     public var body: some View {
         ZStack {
