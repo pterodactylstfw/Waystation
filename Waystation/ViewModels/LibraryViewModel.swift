@@ -264,6 +264,8 @@ public final class LibraryViewModel {
         errorMessage = nil
 
         do {
+            let lock = try await ExtensionLock.acquire(in: registry.appSupportDirectory)
+            defer { lock.release() }
             try await registry.remove(id: ext.id)
 
             // Unregister from PlugInKit/LaunchServices while the bundle still exists, then delete it.
