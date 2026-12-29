@@ -10,11 +10,12 @@ enum ExtensionInstaller {
         converter: ConverterService = .shared,
         registry: ExtensionRegistry = .shared,
         onOutputLine: @escaping @Sendable (String) -> Void
-    ) async throws -> ConvertedProject {
+    ) async throws -> (project: ConvertedProject, isUpdate: Bool) {
+        let alreadyInstalled = try await registry.loadAll()
         let suffix = ConverterService.nameSuffix(
             for: chromeExtensionID,
             name: package.name,
-            installed: try await registry.loadAll()
+            installed: alreadyInstalled
         )
         let project = try await converter.convert(package: package, nameSuffix: suffix, onOutputLine: onOutputLine)
 
@@ -33,7 +34,7 @@ enum ExtensionInstaller {
             name: package.name,
             version: package.version,
             bundleIdentifier: project.bundleIdentifier,
-            containerAppPath: (project.containerAppURL ?? project.xcodeProjectURL).path,
+            containerAppPath: project.containerAppURL.path,
             installedDate: Date(),
             lastSignedDate: Date(),
             iconData: iconData
@@ -47,6 +48,6 @@ enum ExtensionInstaller {
             )
         }
         onOutputLine("[Library] Registered '\(installed.name)' in persistent extension registry.")
-        return project
+        return (project, alreadyInstalled.contains { $0.id == installed.id })
     }
 }

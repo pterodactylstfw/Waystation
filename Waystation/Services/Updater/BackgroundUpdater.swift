@@ -66,7 +66,7 @@ enum BackgroundUpdater {
             return false
         }
         try await ExtensionInstaller.install(package, chromeExtensionID: ext.id, onOutputLine: log)
-        // The Drop Zone opens the container app so Safari notices it. In the background, register without a window.
+        // Tells PlugInKit about the new version too, without opening a window.
         await SafariAutomationService.shared.registerAllContainers(onOutputLine: log)
         return true
     }

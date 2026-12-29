@@ -59,7 +59,7 @@ enum WaystationMain {
     @MainActor
     private static func runBackgroundUpdate() -> Never {
         guard AppSettings.shared.autoUpdateExtensions else { exit(0) }
-        // A hung build tool would otherwise hold the extension lock and block the app.
+        // A hung codesign would otherwise hold the extension lock and block the app.
         DispatchQueue.global().asyncAfter(deadline: .now() + 3600) {
             print("[Updates] Stopped: the run took more than an hour.")
             exit(1)
@@ -67,7 +67,7 @@ enum WaystationMain {
         Task {
             print("[Updates] Background check at \(Date())")
             do {
-                // Each update leaves its sources and Xcode project behind; the app may stay closed for months.
+                // Each update leaves its unpacked sources behind; the app may stay closed for months.
                 let keep = try await ExtensionRegistry.shared.loadAll().map(\.containerAppPath)
                 LibraryViewModel.purgeStagingCaches(keeping: keep)
                 exit(try await BackgroundUpdater.run { print($0) } ? 0 : 1)

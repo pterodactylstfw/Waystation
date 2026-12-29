@@ -35,12 +35,11 @@ Waystation wraps that entire workflow into a native Mac app. Browse the Chrome W
 - **Drag & drop** — already have a `.crx`, `.zip`, or unpacked extension folder? Drop it in.
 - **Compatibility checks** — manifests are inspected before conversion. You'll know upfront if an extension uses Chrome-only APIs (`side_panel`, `oauth2`, …) that won't work in Safari. Manifest V3 `"type": "module"` background workers and `"world": "MAIN"` content scripts are supported.
 - **Automatic updates** — Waystation checks the Chrome Web Store every 6 hours, even while it is closed, and reinstalls newer versions through the same pipeline (turn off in Settings → General). If a new version uses Chrome-only APIs, it waits until you open Waystation and confirm. The Library also shows an **Update to vX** button for manual updates.
-- **Open in Xcode** — if a conversion build fails, open the generated project directly to see what went wrong.
-- **Automatic code-signing** — detects your Apple Development certificate from Keychain. Falls back to ad-hoc signing if you don't have one.
+- **No Xcode needed** — Waystation includes a ready-made container app and signs it with the `codesign` tool that comes with macOS.
+- **Automatic code-signing** — signs on your Mac without a certificate (ad-hoc). If your Keychain has an Apple Development certificate, it uses that one.
 - **Automatic re-signing** — a background `launchd` agent periodically re-signs every installed extension and verifies the signature with `codesign`, so they keep loading. The Library shows a signature status badge for each one.
 - **Safari persistence helper** — monitors Safari's lifecycle and can help toggle "Allow Unsigned Extensions" without manual steps.
 - **Liquid Glass UI** — native macOS 26 design throughout, with a frosted look on macOS 15.
-- **System Doctor** — one-click diagnostic that checks if Xcode CLT, `safari-web-extension-converter`, and Safari developer mode are set up correctly. Offers remediation if not.
 
 Conversion and signing run on your Mac. Waystation has no accounts, servers or telemetry of its own. It connects to Google only for the Chrome Web Store, extension downloads and update checks, which send the IDs and versions of your installed extensions.
 
@@ -51,11 +50,6 @@ Conversion and signing run on your Mac. Waystation has no accounts, servers or t
 ### Prerequisites
 
 - **macOS 15 or later** on a Mac with Apple silicon (macOS 15 support is new and not yet tested on a real macOS 15 Mac)
-- **Xcode** (full install — needed for `safari-web-extension-converter`)
-- **Xcode Command Line Tools**:
-  ```bash
-  xcode-select --install
-  ```
 
 ### Installing Waystation
 
@@ -74,7 +68,7 @@ If you'd rather not run an app Apple hasn't checked, [build it from source](#bui
 
 ### Safari Setup (one-time)
 
-Converted extensions are signed with your personal dev certificate, so Safari needs developer mode enabled:
+Converted extensions do not come from the App Store, so Safari has to be told to allow them:
 
 1. Safari → Settings (`⌘,`) → Advanced → enable **"Show features for web developers"**
 2. Menu bar → Develop → check **"Allow Unsigned Extensions"** (requires password)
@@ -87,7 +81,7 @@ Converted extensions are signed with your personal dev certificate, so Safari ne
 1. Open Waystation → **Store** tab
 2. Find an extension (Dark Reader, uBlock Origin, SponsorBlock, etc.)
 3. Click **"Add to Safari"**
-4. Waystation downloads the CRX, converts it, builds the container app, and signs it
+4. Waystation downloads the CRX, puts it in a container app, and signs it
 5. Enable the extension in Safari → Settings → Extensions
 
 That's it. The extension shows up in your Library with a signing status badge.
@@ -107,7 +101,7 @@ xcodebuild -scheme MyApp -destination 'platform=macOS' build
 xcodebuild -scheme MyApp -configuration Release -destination 'platform=macOS' build
 ```
 
-Or open `Waystation.xcodeproj` in Xcode and hit `⌘R`.
+Building Waystation itself needs Xcode. You can also open `Waystation.xcodeproj` in Xcode and hit `⌘R`.
 
 ### Publishing a release
 
@@ -126,13 +120,12 @@ Under the hood, Waystation:
 
 1. Downloads `.crx` binaries from Google's CDN (`clients2.google.com`)
 2. Extracts and validates the extension manifest
-3. Runs `xcrun safari-web-extension-converter` to generate an Xcode project
-4. Patches the generated `project.pbxproj` (deployment target, bundle IDs)
-5. Builds the `.app` container with `xcodebuild`
-6. Signs both the `.app` and `.appex` bundles with your local identity
-7. Registers the result with macOS LaunchServices so Safari picks it up
+3. Adds stand-ins for Chrome APIs that Safari does not have
+4. Copies its own precompiled container app (source in [`ContainerTemplate/`](ContainerTemplate)) and puts the extension's files, name and ID in it
+5. Signs both the `.app` and `.appex` bundles with `codesign`, ad-hoc or with your certificate
+6. Registers the result with macOS LaunchServices so Safari picks it up
 
-Builds are signed directly with your Apple Development certificate (no provisioning profile), so there is no 7-day limit; only the certificate itself expires (about a year). The background `launchd` agent (`org.waystation.autoresign`, installed to `~/Library/LaunchAgents/`) re-signs on the interval set in Settings as a safety net. A second agent, `org.waystation.autoupdate`, updates extensions; its log is `~/Library/Logs/Waystation/autoupdate.log`.
+No provisioning profile is involved, so there is no 7-day limit. Ad-hoc signatures do not expire; an Apple Development certificate does after about a year. The background `launchd` agent (`org.waystation.autoresign`, installed to `~/Library/LaunchAgents/`) re-signs on the interval set in Settings as a safety net. A second agent, `org.waystation.autoupdate`, updates extensions; its log is `~/Library/Logs/Waystation/autoupdate.log`.
 
 ---
 
@@ -140,7 +133,6 @@ Builds are signed directly with your Apple Development certificate (no provision
 
 - All conversions and signing happen on your machine; your extensions' files are never uploaded
 - Extension archives come directly from Google's official CDN
-- Conversions use Apple's built-in `xcrun safari-web-extension-converter`
 - No analytics, telemetry or tracking by Waystation; the Store tab is Google's own website
 - See [SECURITY.md](SECURITY.md) for what the app touches on your Mac and how to report a vulnerability
 
