@@ -23,6 +23,7 @@ Waystation is not sandboxed and runs with your user account's permissions. It ne
 - `~/Library/Application Support/Waystation/`: converted extensions and the list of what is installed
 - `~/Library/Caches/org.waystation.app/`: downloads and build files
 - `~/Library/LaunchAgents/org.waystation.autoresign.plist`: background re-signing, on by default, can be turned off in Settings
+- `~/Library/LaunchAgents/org.waystation.autoupdate.plist`: background extension updates, on by default, can be turned off in Settings
 - `~/Library/Logs/Waystation/`: logs from that background job
 
 **It reads** your code-signing identities through macOS's `security` tool, to pick one for `codesign`. If you use Import from Another Browser, it also reads the manifests of the extensions in your Chrome, Brave, Edge and Arc profiles.

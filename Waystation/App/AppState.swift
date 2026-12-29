@@ -131,7 +131,7 @@ public final class AppState {
         )
     }
 
-    /// Checks the Web Store on launch and every 6 hours while the app is open. With auto-update on,
+    /// Checks the Web Store on launch and every 6 hours while the app is open (`BackgroundUpdater` does it while closed). With auto-update on,
     /// each newer version is reinstalled through the normal pipeline, one at a time.
     public func runAutoUpdateLoop() async {
         // Every install and update leaves its unpacked sources behind. At launch nothing on screen uses them.
@@ -143,6 +143,12 @@ public final class AppState {
             if AppSettings.shared.autoUpdateExtensions {
                 for ext in LibraryViewModel.extensionsWithUpdates(libraryViewModel.extensions, libraryViewModel.availableUpdates) {
                     // Never replace a package the user is converting or reviewing in the Drop Zone.
+                    guard !dropZoneViewModel.isBusy else { break }
+                    // A background run may still be finishing this one. Wait, then skip what it already updated.
+                    guard await BackgroundUpdater.isStillInstalled(ext) else {
+                        await libraryViewModel.loadExtensions()
+                        continue
+                    }
                     guard !dropZoneViewModel.isBusy else { break }
                     logDrawerViewModel.append(line: "[Updates] Auto-updating '\(ext.name)' to v\(libraryViewModel.availableUpdates[ext.id] ?? "?")")
                     isAutoUpdating = true
