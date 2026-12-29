@@ -11,7 +11,7 @@
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg?style=flat-square)](https://swift.org)
 [![License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](LICENSE)
 
-[Download (v1.3.1)](https://github.com/pterodactylstfw/Waystation/releases/latest) · [Getting Started](#getting-started) · [Building From Source](#building-from-source)
+[Download (v1.3.1)](https://github.com/pterodactylstfw/Waystation/releases/latest) · [Getting Started](#getting-started) · [Which extensions work](COMPATIBILITY.md) · [Building From Source](#building-from-source)
 
 <br/>
 
@@ -34,7 +34,7 @@ Waystation wraps that entire workflow into a native Mac app. Browse the Chrome W
 - **Built-in Chrome Web Store browser** — browse and install extensions without leaving the app. A native "Add to Safari" button is injected directly on extension pages.
 - **Drag & drop** — already have a `.crx`, `.zip`, or unpacked extension folder? Drop it in.
 - **Import from another browser** — pick from the extensions you already have in Chrome, Brave, Edge or Arc. Ones that came from Microsoft's Edge Add-ons store are listed but have to be found in the Chrome Web Store.
-- **Compatibility checks** — manifests are inspected before conversion. You'll know upfront if an extension uses Chrome-only APIs (`side_panel`, `oauth2`, …) that won't work in Safari. Manifest V3 `"type": "module"` background workers and `"world": "MAIN"` content scripts are supported.
+- **Compatibility checks** — manifests are inspected before conversion. You'll know upfront if an extension uses Chrome-only APIs (`side_panel`, `oauth2`, …) that won't work in Safari. Manifest V3 `"type": "module"` background workers and `"world": "MAIN"` content scripts are supported. See [which extensions have been tested](COMPATIBILITY.md).
 - **Automatic updates** — Waystation checks the Chrome Web Store every 6 hours, even while it is closed, and reinstalls newer versions through the same pipeline (turn off in Settings → General). If a new version uses Chrome-only APIs, it waits until you open Waystation and confirm. The Library also shows an **Update to vX** button for manual updates.
 - **New version notice** — Waystation tells you when a newer Waystation is out and links to the download.
 - **Report a problem** — opens a GitHub issue with the extension, versions and log filled in. Your name, email and paths are removed, and you edit the text before anything is sent.
@@ -84,7 +84,7 @@ Converted extensions do not come from the App Store, so Safari has to be told to
 ### Installing an Extension
 
 1. Open Waystation → **Store** tab
-2. Find an extension (Dark Reader, uBlock Origin, SponsorBlock, etc.)
+2. Find an extension (the [compatibility list](COMPATIBILITY.md) shows what has been tested)
 3. Click **"Add to Safari"**
 4. Waystation downloads the CRX, puts it in a container app, and signs it
 5. Enable the extension in Safari → Settings → Extensions
