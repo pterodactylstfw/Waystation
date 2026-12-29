@@ -15,7 +15,9 @@ enum BackgroundUpdater {
         registry: ExtensionRegistry = .shared,
         isAppOpen: @MainActor () -> Bool = { isWaystationOpen },
         latestVersion: (InstalledExtension) async throws -> String? = {
-            try await downloader.latestVersion(extensionId: $0.id, installedVersion: $0.version)
+            let version = try await downloader.latestVersion(extensionId: $0.id, installedVersion: $0.version)
+            await MainActor.run { AppSettings.shared.lastExtensionCheck = Date() }
+            return version
         },
         update: (InstalledExtension, @escaping @Sendable (String) -> Void) async throws -> Bool = downloadAndInstall,
         log: @escaping @Sendable (String) -> Void

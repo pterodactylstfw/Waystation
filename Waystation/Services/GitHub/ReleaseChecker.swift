@@ -4,6 +4,7 @@ import Foundation
 nonisolated public enum ReleaseChecker {
     public static let repositoryURL = URL(string: "https://github.com/pterodactylstfw/Waystation")!
     public static var downloadURL: URL { repositoryURL.appendingPathComponent("releases/latest") }
+    public static var compatibilityURL: URL { repositoryURL.appendingPathComponent("blob/main/COMPATIBILITY.md") }
 
     private struct Release: Decodable { let tag_name: String }
 
